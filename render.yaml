@@ -4,7 +4,7 @@ services:
     runtime: node
     plan: free
     rootDir: backend
-    buildCommand: npm ci && npm run build
+    buildCommand: npm ci --include=dev && npm run build
     startCommand: npm run db:deploy && npm start
     healthCheckPath: /health
     envVars:
@@ -38,7 +38,9 @@ services:
       - key: AI_PROVIDER
         value: gemini
       - key: AI_MODEL
-        value: gemini-2.5-flash
+        value: gemini-3.5-flash-lite
+      - key: AI_TIMEOUT_MS
+        value: "60000"
       - key: AI_EMBEDDING_MODEL
         value: gemini-embedding-001
       - key: LLM_DAILY_USER_CAP
@@ -51,7 +53,7 @@ services:
     runtime: node
     plan: free
     rootDir: apps/web
-    buildCommand: npm ci && npm run build
+    buildCommand: npm ci --include=dev && NODE_OPTIONS=--max-old-space-size=448 npm run build
     startCommand: npm run start:render
     healthCheckPath: /
     envVars:
