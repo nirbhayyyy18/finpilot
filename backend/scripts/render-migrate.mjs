@@ -1,4 +1,7 @@
-import "dotenv/config";
+import dotenv from "dotenv";
+const shellDatabaseUrl = process.env.MIGRATION_DATABASE_URL || process.env.DATABASE_URL;
+dotenv.config();
+
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -96,10 +99,15 @@ async function ensureExtensions(client) {
 }
 
 async function main() {
-  const connectionString = process.env.MIGRATION_DATABASE_URL || process.env.DATABASE_URL;
+  const connectionString = shellDatabaseUrl || process.env.MIGRATION_DATABASE_URL || process.env.DATABASE_URL;
   if (!connectionString) {
     throw new Error("MIGRATION_DATABASE_URL or DATABASE_URL must be set for database deployment.");
   }
+
+  try {
+    const u = new URL(connectionString);
+    console.log(`[db:deploy] Target: ${u.username}@${u.hostname}:${u.port || 5432}${u.pathname}`);
+  } catch {}
 
   const pool = new Pool({
     connectionString,
