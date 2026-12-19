@@ -1,0 +1,1 @@
+CREATE INDEX "idx_txn_desc_trgm" ON "transactions" USING gin ("raw_description" gin_trgm_ops);

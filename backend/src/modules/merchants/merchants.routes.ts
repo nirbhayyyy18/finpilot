@@ -1,0 +1,10 @@
+import { Router } from "express";
+import { authenticate } from "../auth/auth.middleware.js";
+import { createMerchant, deleteMerchant, listMerchants, updateMerchant } from "./merchants.controller.js";
+const router = Router();
+router.use(authenticate);
+router.get("/", listMerchants);
+router.post("/", createMerchant);
+router.patch("/:id", updateMerchant);
+router.delete("/:id", deleteMerchant);
+export default router;

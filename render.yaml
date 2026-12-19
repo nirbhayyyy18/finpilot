@@ -1,0 +1,66 @@
+services:
+  - type: web
+    name: finpilot-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci && npm run build
+    startCommand: npm run db:deploy && npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DB_SSL
+        value: auto
+      - key: COOKIE_SAME_SITE
+        value: lax
+      # Paste your Supabase Session Pooler connection string (IPv4-compatible, port 5432):
+      # postgresql://postgres.<PROJECT_REF>:<PASSWORD>@aws-0-<REGION>.pooler.supabase.com:5432/postgres?sslmode=require
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_ACCESS_EXPIRES_IN
+        value: 30m
+      - key: JWT_REFRESH_EXPIRES_IN
+        value: 7d
+      - key: FRONTEND_HOST
+        fromService:
+          type: web
+          name: finpilot-web
+          property: host
+      - key: FRONTEND_URL
+        value: http://localhost:3000
+      - key: AI_API_KEY
+        sync: false
+      - key: AI_BASE_URL
+        value: https://generativelanguage.googleapis.com/v1beta/openai
+      - key: AI_PROVIDER
+        value: gemini
+      - key: AI_MODEL
+        value: gemini-2.5-flash
+      - key: AI_EMBEDDING_MODEL
+        value: gemini-embedding-001
+      - key: LLM_DAILY_USER_CAP
+        value: "100"
+      - key: LLM_DEMO_DAILY_CAP
+        value: "15"
+
+  - type: web
+    name: finpilot-web
+    runtime: node
+    plan: free
+    rootDir: apps/web
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start:render
+    healthCheckPath: /
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_PUBLIC_API_BASE_URL
+        value: ""
+      - key: BACKEND_HOST
+        fromService:
+          type: web
+          name: finpilot-api
+          property: host

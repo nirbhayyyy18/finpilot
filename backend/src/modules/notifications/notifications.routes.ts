@@ -1,0 +1,11 @@
+import { Router } from "express";
+import { authenticate } from "../auth/auth.middleware.js";
+import { deleteNotification, getUnreadCount, listNotifications, markAllNotificationsRead, markNotificationRead } from "./notifications.controller.js";
+const router = Router();
+router.use(authenticate);
+router.get("/unread-count", getUnreadCount);
+router.get("/", listNotifications);
+router.patch("/read-all", markAllNotificationsRead);
+router.patch("/:id/read", markNotificationRead);
+router.delete("/:id", deleteNotification);
+export default router;

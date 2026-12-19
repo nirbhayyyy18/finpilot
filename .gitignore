@@ -1,0 +1,90 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Node.js
+node_modules/
+.next/
+out/
+dist/
+build/
+*.tsbuildinfo
+*.zip
+*.backup-*
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+.Python
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# IDE and editors
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.swp
+*.swo
+
+# Operating system
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Logs
+*.log
+logs/
+
+# Testing and coverage
+coverage/
+playwright-report/
+test-results/
+
+# Local databases and financial data
+*.db
+*.sqlite
+*.sqlite3
+uploads/
+storage/
+data/private/
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# Build artifacts
+*.egg-info/
+.eggs/
+wheelhouse/
+pip-wheel-metadata/
+.cache/
+
+# Secrets and certificates
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+
+# Python backend
+backend/.env
+backend/.venv/
+backend/**/__pycache__/
+backend/**/*.py[cod]
+backend/.pytest_cache/
+backend/.coverage
+backend/htmlcov/

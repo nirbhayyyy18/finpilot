@@ -1,0 +1,18 @@
+import { Router } from "express";
+import { authenticate } from "../auth/auth.middleware.js";
+import { getGroupBalances, addGroupMember, createGroup, createGroupExpense, deleteGroup, listGroupExpenses, listGroupMembers, listGroups, removeGroupMember, settleGroupBalance, settleGroupShare, updateGroup } from "./groups.controller.js";
+const router = Router();
+router.use(authenticate);
+router.get("/", listGroups);
+router.post("/", createGroup);
+router.patch("/:id", updateGroup);
+router.delete("/:id", deleteGroup);
+router.get("/:id/members", listGroupMembers);
+router.get("/:id/balances", getGroupBalances);
+router.post("/:id/settle", settleGroupBalance);
+router.post("/:id/members", addGroupMember);
+router.delete("/:id/members/:userId", removeGroupMember);
+router.get("/:id/expenses", listGroupExpenses);
+router.post("/:id/expenses", createGroupExpense);
+router.patch("/expenses/:expenseId/shares/:userId/settle", settleGroupShare);
+export default router;

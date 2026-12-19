@@ -1,0 +1,42 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: "Public backend API base URL baked into the APK"
+        required: true
+        default: "https://api.finpilot.app"
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+      - run: npm ci
+      - run: npm install @capacitor/core @capacitor/cli @capacitor/android
+      - name: Build static web bundle for Capacitor
+        env:
+          NEXT_PUBLIC_API_BASE_URL: ${{ inputs.api_base_url }}
+        run: npm run build:mobile
+      - name: Generate Android project & compile debug APK
+        run: |
+          if [ ! -d "android" ]; then npx cap add android; fi
+          npx cap sync android
+          cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: finpilot-android-apk
+          path: apps/web/android/app/build/outputs/apk/debug/app-debug.apk

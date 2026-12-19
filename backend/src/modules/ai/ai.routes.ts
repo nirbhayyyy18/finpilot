@@ -1,0 +1,21 @@
+import { Router } from "express";
+import rateLimit from "express-rate-limit";
+import { authenticate } from "../auth/auth.middleware.js";
+import { aiStatus, chat, chatStream, confirmPendingAction, createKnowledgeChunk, createKnowledgeDocument, deleteKnowledgeChunk, getChatHistory, getKnowledgeChunk, listChatSessions, listKnowledgeChunks, submitChatFeedback, updateKnowledgeChunk } from "./ai.controller.js";
+
+const router = Router();
+router.use(authenticate);
+router.get("/status", aiStatus);
+router.post("/chat", rateLimit({ windowMs: 60_000, limit: 15, standardHeaders: true, legacyHeaders: false }), chat);
+router.post("/chat/stream", rateLimit({ windowMs: 60_000, limit: 15, standardHeaders: true, legacyHeaders: false }), chatStream);
+router.post("/actions/:actionId/confirm", confirmPendingAction);
+router.post("/messages/:id/feedback", submitChatFeedback);
+router.get("/sessions", listChatSessions);
+router.get("/sessions/:id", getChatHistory);
+router.get("/knowledge", listKnowledgeChunks);
+router.post("/knowledge", createKnowledgeChunk);
+router.post("/knowledge/documents", createKnowledgeDocument);
+router.get("/knowledge/:id", getKnowledgeChunk);
+router.patch("/knowledge/:id", updateKnowledgeChunk);
+router.delete("/knowledge/:id", deleteKnowledgeChunk);
+export default router;

@@ -1,0 +1,161 @@
+import { clearAuthSession, getAccessToken, setAuthSession } from "./auth";
+
+export const API_BASE_URL = (
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:5000"
+).replace(/\/$/, "");
+
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string,
+    public readonly data?: unknown,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+let refreshPromise: Promise<string | null> | null = null;
+
+export async function refreshAccessToken(): Promise<string | null> {
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = (async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+      });
+      if (!res.ok) {
+        clearAuthSession();
+        return null;
+      }
+      const json = (await res.json()) as { data?: { accessToken?: string } };
+      const nextToken = json.data?.accessToken ?? null;
+      if (nextToken) setAuthSession(nextToken);
+      return nextToken;
+    } catch {
+      return null;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+  return refreshPromise;
+}
+
+export async function apiFetch<T = unknown>(
+  path: string,
+  options: RequestInit & { skipAuth?: boolean } = {},
+): Promise<T> {
+  const execute = async (token: string | null) => {
+    const headers = new Headers(options.headers || {});
+    if (options.body !== undefined && !(options.body instanceof FormData) && !(options.body instanceof ArrayBuffer) && !(options.body instanceof Uint8Array) && !headers.has("content-type")) {
+      headers.set("content-type", "application/json");
+    }
+    if (!options.skipAuth && token) {
+      headers.set("authorization", `Bearer ${token}`);
+    }
+    return fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      headers,
+      credentials: "include",
+    });
+  };
+
+  let token = getAccessToken();
+  if (!options.skipAuth && !token) {
+    token = await refreshAccessToken();
+  }
+
+  let response = await execute(token);
+
+  if (response.status === 401 && !options.skipAuth) {
+    const refreshed = await refreshAccessToken();
+    if (refreshed) {
+      response = await execute(refreshed);
+    }
+  }
+
+  const contentType = response.headers.get("content-type") || "";
+  if (contentType.includes("text/csv")) {
+    const text = await response.text();
+    if (!response.ok) throw new ApiError(response.status, "EXPORT_ERROR", text);
+    return text as unknown as T;
+  }
+
+  const payload = (await response.json().catch(() => null)) as {
+    success?: boolean;
+    code?: string;
+    message?: string;
+    data?: T;
+  } | null;
+
+  if (!response.ok) {
+    throw new ApiError(
+      response.status,
+      payload?.code || "API_ERROR",
+      payload?.message || `Request failed with status ${response.status}`,
+      payload,
+    );
+  }
+
+  return payload as T;
+}
+
+export interface SseEventHandlers {
+  onEvent: (event: string, data: unknown) => void;
+  signal?: AbortSignal;
+}
+
+export async function streamSsePost(
+  path: string,
+  body: unknown,
+  handlers: SseEventHandlers,
+): Promise<void> {
+  let token = getAccessToken();
+  if (!token) token = await refreshAccessToken();
+
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    method: "POST",
+    credentials: "include",
+    signal: handlers.signal,
+    headers: {
+      "content-type": "application/json",
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok || !res.body) {
+    throw new ApiError(res.status, "SSE_ERROR", "Unable to start AI stream.");
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+
+    const blocks = buffer.split("\n\n");
+    buffer = blocks.pop() ?? "";
+
+    for (const block of blocks) {
+      let eventName = "message";
+      let dataRaw = "";
+      for (const line of block.split("\n")) {
+        if (line.startsWith("event:")) eventName = line.slice(6).trim();
+        else if (line.startsWith("data:")) dataRaw += line.slice(5).trim();
+      }
+      if (!dataRaw) continue;
+      try {
+        handlers.onEvent(eventName, JSON.parse(dataRaw));
+      } catch {
+        handlers.onEvent(eventName, dataRaw);
+      }
+    }
+  }
+}
