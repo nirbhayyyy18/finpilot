@@ -353,7 +353,9 @@ export default function InsightsPage() {
                         <XAxis dataKey="month" tick={{ fontSize: 11 }} />
                         <YAxis tick={{ fontSize: 11 }} />
                         <Tooltip
-                          contentStyle={{ background: "var(--surface)", borderColor: "var(--border)", borderRadius: 10 }}
+                          contentStyle={{ backgroundColor: "var(--surface-solid)", borderColor: "var(--border-strong)", borderRadius: 12, color: "var(--text)" }}
+                          itemStyle={{ color: "var(--text)" }}
+                          labelStyle={{ color: "var(--text-muted)", fontWeight: 600 }}
                           formatter={(val: number) => `₹${val.toLocaleString("en-IN")}`}
                         />
                         <Legend />
@@ -389,7 +391,9 @@ export default function InsightsPage() {
                           ))}
                         </Pie>
                         <Tooltip
-                          contentStyle={{ background: "var(--surface)", borderColor: "var(--border)", borderRadius: 10 }}
+                          contentStyle={{ backgroundColor: "var(--surface-solid)", borderColor: "var(--border-strong)", borderRadius: 12, color: "var(--text)" }}
+                          itemStyle={{ color: "var(--text)" }}
+                          labelStyle={{ color: "var(--text-muted)", fontWeight: 600 }}
                           formatter={(val: number) => `₹${val.toLocaleString("en-IN")}`}
                         />
                         <Legend />
@@ -414,7 +418,9 @@ export default function InsightsPage() {
                       <XAxis dataKey="weekday" tick={{ fontSize: 11 }} />
                       <YAxis tick={{ fontSize: 11 }} />
                       <Tooltip
-                        contentStyle={{ background: "var(--surface)", borderColor: "var(--border)", borderRadius: 10 }}
+                        contentStyle={{ backgroundColor: "var(--surface-solid)", borderColor: "var(--border-strong)", borderRadius: 12, color: "var(--text)" }}
+                          itemStyle={{ color: "var(--text)" }}
+                          labelStyle={{ color: "var(--text-muted)", fontWeight: 600 }}
                         formatter={(val: number) => `₹${val.toLocaleString("en-IN")}`}
                       />
                       <Bar dataKey="total" name="Total Spend" fill="#6366f1" radius={[6, 6, 0, 0]} />
@@ -588,7 +594,9 @@ export default function InsightsPage() {
                       <XAxis dataKey="month" tick={{ fontSize: 11 }} />
                       <YAxis tick={{ fontSize: 11 }} />
                       <Tooltip
-                        contentStyle={{ background: "var(--surface)", borderColor: "var(--border)", borderRadius: 10 }}
+                        contentStyle={{ backgroundColor: "var(--surface-solid)", borderColor: "var(--border-strong)", borderRadius: 12, color: "var(--text)" }}
+                          itemStyle={{ color: "var(--text)" }}
+                          labelStyle={{ color: "var(--text-muted)", fontWeight: 600 }}
                         formatter={(val: number) => `₹${val.toLocaleString("en-IN")}`}
                       />
                       <Legend />

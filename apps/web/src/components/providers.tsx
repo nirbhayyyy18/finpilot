@@ -10,7 +10,8 @@ export function Providers({ children }: { children: ReactNode }) {
       new QueryClient({
         defaultOptions: {
           queries: {
-            staleTime: 30_000,
+            staleTime: 60_000,
+            gcTime: 10 * 60_000,
             retry: 1,
             refetchOnWindowFocus: false,
           },
@@ -19,6 +20,18 @@ export function Providers({ children }: { children: ReactNode }) {
   );
 
   const theme = useUiStore((s) => s.theme);
+  const setTheme = useUiStore((s) => s.setTheme);
+
+  useEffect(() => {
+    const saved = window.localStorage.getItem("finpilot_theme");
+    if (saved === "light" || saved === "dark") {
+      setTheme(saved);
+    } else {
+      document.documentElement.classList.toggle("dark", theme === "dark");
+    }
+    // Hydrate once on mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");

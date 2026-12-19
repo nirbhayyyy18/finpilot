@@ -3,6 +3,9 @@ import https from "node:https";
 import { URL } from "node:url";
 import next from "next";
 
+const httpAgent = new http.Agent({ keepAlive: true, maxSockets: 32 });
+const httpsAgent = new https.Agent({ keepAlive: true, maxSockets: 32 });
+
 const port = Number.parseInt(process.env.PORT || "3000", 10);
 const hostname = "0.0.0.0";
 
@@ -48,6 +51,7 @@ function proxyToBackend(req, res) {
       port: target.port || (target.protocol === "https:" ? 443 : 80),
       method: req.method,
       path: `${target.pathname}${target.search}`,
+      agent: target.protocol === "https:" ? httpsAgent : httpAgent,
       headers,
     },
     (proxyRes) => {

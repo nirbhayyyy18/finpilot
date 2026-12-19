@@ -69,7 +69,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     setCommandPaletteOpen,
   } = useUiStore();
 
-  const [authReady, setAuthReady] = useState(false);
+  const [authReady, setAuthReady] = useState(() => Boolean(getAccessToken()));
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [drawerPrompt, setDrawerPrompt] = useState("");
@@ -177,8 +177,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="flex min-h-screen text-[var(--text)]">
       {/* Desktop Sidebar */}
       <aside
-        className={`hidden md:flex flex-col border-r border-[var(--border)] bg-[var(--surface)] backdrop-blur-xl transition-all ${
-          sidebarCollapsed ? "w-16" : "w-62"
+        className={`hidden md:flex shrink-0 flex-col border-r border-[var(--border)] bg-[var(--surface-solid)] transition-all duration-200 ${
+          sidebarCollapsed ? "w-16" : "w-60"
         }`}
       >
         <div className="flex h-14 items-center justify-between border-b border-[var(--border)] px-3">
@@ -207,7 +207,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 href={item.href}
                 className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-all ${
                   active
-                    ? "bg-gradient-to-r from-indigo-500/20 to-violet-500/10 text-indigo-300 border border-indigo-500/25 shadow-sm"
+                    ? "bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30 shadow-sm"
                     : "text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
                 }`}
               >
@@ -243,7 +243,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Main Column */}
       <div className="flex flex-1 flex-col min-w-0">
         {/* Top Bar */}
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-[var(--border)] bg-[var(--surface)] px-4 backdrop-blur-xl">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-[var(--border)] bg-[var(--surface-solid)]/95 px-4 backdrop-blur-xl">
           <div className="flex items-center gap-2">
             <button
               onClick={() => setMobileMenuOpen(true)}
@@ -291,7 +291,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 z-20 flex h-14 items-center justify-around border-t border-[var(--border)] bg-[var(--surface)] backdrop-blur-xl md:hidden">
+      <nav className="fixed bottom-0 left-0 right-0 z-20 flex h-14 items-center justify-around border-t border-[var(--border)] bg-[var(--surface-solid)]/95 backdrop-blur-xl md:hidden">
         {[
           { href: "/dashboard", label: "Home", icon: LayoutDashboard },
           { href: "/transactions", label: "Txns", icon: ArrowLeftRight },
@@ -319,38 +319,52 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Mobile Drawer */}
       {mobileMenuOpen ? (
         <div className="fixed inset-0 z-50 flex md:hidden">
-          <div className="w-64 bg-[var(--surface)] p-4 border-r border-[var(--border)] overflow-y-auto">
+          <div className="relative z-10 w-68 bg-[var(--surface-solid)] p-4 border-r border-[var(--border)] overflow-y-auto shadow-2xl">
             <div className="mb-4 flex items-center justify-between">
-              <span className="font-bold">FinPilot</span>
-              <button onClick={() => setMobileMenuOpen(false)}>
+              <div className="flex items-center gap-2 font-bold">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-emerald-500 text-white">
+                  <Compass className="h-3.5 w-3.5" />
+                </span>
+                <span className="fin-gradient-text">FinPilot</span>
+              </div>
+              <button
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--surface-2)]"
+                aria-label="Close menu"
+              >
                 <X className="h-5 w-5" />
               </button>
             </div>
             <div className="space-y-1">
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
+                const active = pathname === item.href;
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
                     onClick={() => setMobileMenuOpen(false)}
-                    className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-[var(--text-muted)] hover:bg-[var(--surface-2)]"
+                    className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+                      active
+                        ? "bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30"
+                        : "text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+                    }`}
                   >
-                    <Icon className="h-4 w-4" />
+                    <Icon className="h-4 w-4 shrink-0" />
                     <span>{item.label}</span>
                   </Link>
                 );
               })}
             </div>
           </div>
-          <div className="flex-1 bg-black/50" onClick={() => setMobileMenuOpen(false)} />
+          <div className="flex-1 bg-black/70 backdrop-blur-sm" onClick={() => setMobileMenuOpen(false)} />
         </div>
       ) : null}
 
       {/* Global Command Palette (⌘K) */}
       {commandPaletteOpen ? (
-        <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 pt-20 p-4">
-          <div className="w-full max-w-lg rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 backdrop-blur-sm pt-20 p-4">
+          <div className="w-full max-w-lg rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-solid)] p-4 shadow-2xl">
             <div className="flex items-center gap-2 border-b border-[var(--border)] pb-3">
               <Search className="h-4 w-4 text-[var(--text-muted)]" />
               <input
@@ -422,8 +436,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Floating AI Assistant Drawer (⌘J) */}
       {chatDrawerOpen ? (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/50">
-          <div className="flex h-full w-full max-w-md flex-col border-l border-[var(--border)] bg-[var(--surface)] p-4 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm">
+          <div className="flex h-full w-full max-w-md flex-col border-l border-[var(--border-strong)] bg-[var(--surface-solid)] p-4 shadow-2xl">
             <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
               <div className="flex items-center gap-2 font-semibold">
                 <Bot className="h-5 w-5 text-indigo-400" />

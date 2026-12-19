@@ -27,12 +27,25 @@ interface AssetRow {
   institution?: string | null;
 }
 
+interface LedgerInvestmentItem {
+  key: string;
+  name: string;
+  totalMinor: string;
+  count: number;
+  lastDate: string;
+}
+
 interface NetWorthResponse {
   netWorthMinor: string;
   totalAssetsMinor: string;
   totalLiabilitiesMinor: string;
   accountBreakdown: AccountRow[];
   assets: AssetRow[];
+  ledgerInvestments?: {
+    totalMinor: string;
+    count: number;
+    items: LedgerInvestmentItem[];
+  };
   loans: Array<{ id: string; name: string; principalMinor: string; emiMinor: string }>;
   snapshots?: Array<{ month: string; netWorthMinor: string }>;
 }
@@ -112,6 +125,23 @@ export default function NetWorthPage() {
     onError: (err) => setErrorMsg(err instanceof Error ? err.message : "Could not update asset valuation."),
   });
 
+  const trackLedgerInvestment = useMutation({
+    mutationFn: (inv: LedgerInvestmentItem) =>
+      apiFetch("/api/planning/assets", {
+        method: "POST",
+        body: JSON.stringify({
+          name: inv.name.slice(0, 120),
+          type: "mutual_fund",
+          currentValueMinor: inv.totalMinor,
+        }),
+      }),
+    onSuccess: () => {
+      setErrorMsg(null);
+      void queryClient.invalidateQueries({ queryKey: ["net-worth"] });
+    },
+    onError: (err) => setErrorMsg(err instanceof Error ? err.message : "Could not track investment as asset."),
+  });
+
   const deleteAsset = useMutation({
     mutationFn: (id: string) => apiFetch(`/api/planning/assets/${id}`, { method: "DELETE" }),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["net-worth"] }),
@@ -172,7 +202,9 @@ export default function NetWorthPage() {
                   <XAxis dataKey="date" tick={{ fontSize: 11 }} />
                   <YAxis tick={{ fontSize: 11 }} />
                   <Tooltip
-                    contentStyle={{ background: "var(--surface)", borderColor: "var(--border)", borderRadius: 10 }}
+                    contentStyle={{ backgroundColor: "var(--surface-solid)", borderColor: "var(--border-strong)", borderRadius: 12, color: "var(--text)" }}
+                    itemStyle={{ color: "var(--text)" }}
+                    labelStyle={{ color: "var(--text-muted)", fontWeight: 600 }}
                     formatter={(val: number) => `₹${val.toLocaleString("en-IN")}`}
                   />
                   <Area type="monotone" dataKey="netWorth" stroke="#10b981" fill="#10b981" fillOpacity={0.2} />
@@ -223,6 +255,11 @@ export default function NetWorthPage() {
             </Button>
 
             <div className="divide-y divide-[var(--border)]">
+              {(nw?.assets ?? []).length === 0 && (nw?.ledgerInvestments?.items?.length ?? 0) === 0 ? (
+                <p className="py-3 text-xs text-[var(--text-muted)]">
+                  No assets added yet. Add manual assets above or categorize SIP/investment transactions to sync them here.
+                </p>
+              ) : null}
               {(nw?.assets ?? []).map((a) => (
                 <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
                   <div>
@@ -259,6 +296,56 @@ export default function NetWorthPage() {
                 </div>
               ))}
             </div>
+
+            {(nw?.ledgerInvestments?.items?.length ?? 0) > 0 ? (
+              <div className="mt-4 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-semibold text-emerald-500 dark:text-emerald-400">
+                      Investments Detected from Transactions
+                    </div>
+                    <div className="text-[11px] text-[var(--text-muted)]">
+                      Total categorized outflow: {formatMinor(nw?.ledgerInvestments?.totalMinor ?? "0", "INR", { masked })}
+                    </div>
+                  </div>
+                  <Badge variant="income">{nw?.ledgerInvestments?.count ?? 0} item(s)</Badge>
+                </div>
+                <div className="divide-y divide-[var(--border)]">
+                  {nw?.ledgerInvestments?.items.map((inv) => {
+                    const alreadyTracked = (nw?.assets ?? []).some(
+                      (a) => a.name.toLowerCase().trim() === inv.name.toLowerCase().trim(),
+                    );
+                    return (
+                      <div key={inv.key} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-medium truncate">{inv.name}</div>
+                          <div className="text-[var(--text-muted)]">
+                            {inv.count} txn(s) • Last {formatDateShort(inv.lastDate)}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold tabular-nums text-emerald-500 dark:text-emerald-400">
+                            {formatMinor(inv.totalMinor, "INR", { masked })}
+                          </span>
+                          {alreadyTracked ? (
+                            <Badge variant="neutral">In Assets</Badge>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={trackLedgerInvestment.isPending}
+                              onClick={() => trackLedgerInvestment.mutate(inv)}
+                            >
+                              <Plus className="h-3 w-3" /> Add to Assets
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
           </Card>
 
           <Card className="space-y-4">

@@ -1,12 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Bell, Check, CheckCheck, Trash2 } from "lucide-react";
+import { AlertCircle, Bell, BellRing, Check, CheckCheck, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { Badge, Button, Card, EmptyState, Skeleton } from "@/components/ui/primitives";
 import { apiFetch } from "@/lib/api";
 import { formatDateShort } from "@/lib/money";
+import {
+  dispatchDeviceNotification,
+  getDeviceNotificationPermission,
+  isDeviceNotificationOptedIn,
+  requestDeviceNotificationPermission,
+  type DeviceNotifPermission,
+} from "@/mobile/push";
 
 interface NotificationRow {
   id: string;
@@ -20,6 +27,15 @@ interface NotificationRow {
 export default function NotificationsPage() {
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<"all" | "unread">("all");
+  const [devicePerm, setDevicePerm] = useState<DeviceNotifPermission>("default");
+  const [optedIn, setOptedIn] = useState(false);
+  const [deviceNotice, setDeviceNotice] = useState<string | null>(null);
+  const announcedIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    setDevicePerm(getDeviceNotificationPermission());
+    setOptedIn(isDeviceNotificationOptedIn());
+  }, []);
 
   const notifQ = useQuery({
     queryKey: ["notifications", filter],
@@ -28,6 +44,45 @@ export default function NotificationsPage() {
         filter === "unread" ? "/api/notifications?unreadOnly=true" : "/api/notifications",
       ),
   });
+
+  useEffect(() => {
+    if (!optedIn || devicePerm !== "granted") return;
+    const unread = (notifQ.data?.data ?? []).filter((n) => !n.readAt);
+    for (const item of unread.slice(0, 3)) {
+      if (announcedIdsRef.current.has(item.id)) continue;
+      announcedIdsRef.current.add(item.id);
+      void dispatchDeviceNotification(`FinPilot: ${item.title}`, item.body);
+    }
+  }, [notifQ.data, optedIn, devicePerm]);
+
+  const handleEnableDeviceAlerts = async () => {
+    const next = await requestDeviceNotificationPermission();
+    setDevicePerm(next);
+    if (next === "granted") {
+      setOptedIn(true);
+      await dispatchDeviceNotification(
+        "FinPilot Alerts Enabled",
+        "You will now receive budget threshold, bill, and anomaly alerts on this device.",
+      );
+      setDeviceNotice("Device notifications enabled! A test notification was dispatched.");
+    } else if (next === "denied") {
+      setDeviceNotice("Notifications are blocked in your browser/app settings. Enable permission to receive alerts.");
+    } else {
+      setDeviceNotice("This browser does not support native/Web notifications. Install the Android APK or open in Chrome.");
+    }
+  };
+
+  const handleSendTestAlert = async () => {
+    const sent = await dispatchDeviceNotification(
+      "FinPilot Test Alert",
+      "Your mobile/device alerts are active and working properly.",
+    );
+    setDeviceNotice(
+      sent
+        ? "Test notification sent to your device!"
+        : "Enable device permission first to receive notifications.",
+    );
+  };
 
   const invalidateAll = () => {
     void queryClient.invalidateQueries({ queryKey: ["notifications"] });
@@ -55,7 +110,7 @@ export default function NotificationsPage() {
       <div className="mx-auto max-w-4xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/15 border border-indigo-500/25 text-indigo-400">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/15 border border-indigo-500/25 text-indigo-500 dark:text-indigo-400">
               <Bell className="h-5 w-5" />
             </div>
             <div>
@@ -86,8 +141,39 @@ export default function NotificationsPage() {
           </div>
         </div>
 
+        <Card className="flex flex-wrap items-center justify-between gap-3 border-indigo-500/25 bg-indigo-500/[0.06]">
+          <div className="flex items-center gap-3">
+            <BellRing className="h-5 w-5 text-indigo-500 dark:text-indigo-400 shrink-0" />
+            <div>
+              <div className="text-sm font-semibold">Phone &amp; Browser Alerts</div>
+              <p className="text-xs text-[var(--text-muted)]">
+                {devicePerm === "granted" && optedIn
+                  ? "Device notifications are active for new unread FinPilot alerts."
+                  : "Turn on OS notifications to get alerts directly on your Android phone or desktop."}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            {devicePerm === "granted" && optedIn ? (
+              <Button size="sm" variant="secondary" onClick={() => void handleSendTestAlert()}>
+                Send Test Alert
+              </Button>
+            ) : (
+              <Button size="sm" onClick={() => void handleEnableDeviceAlerts()}>
+                Enable Phone Alerts
+              </Button>
+            )}
+          </div>
+        </Card>
+
+        {deviceNotice ? (
+          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-600 dark:text-emerald-200">
+            {deviceNotice}
+          </div>
+        ) : null}
+
         {notifQ.isError ? (
-          <Card className="border-rose-500/30 bg-rose-500/10 flex items-center gap-2 text-sm text-rose-300">
+          <Card className="border-rose-500/30 bg-rose-500/10 flex items-center gap-2 text-sm text-rose-400">
             <AlertCircle className="h-4 w-4 shrink-0" />
             <span>{notifQ.error instanceof Error ? notifQ.error.message : "Failed to load notifications."}</span>
           </Card>
@@ -134,11 +220,11 @@ export default function NotificationsPage() {
                   <div className="flex items-center gap-1">
                     {!isRead ? (
                       <Button size="sm" variant="ghost" onClick={() => markRead.mutate(n.id)} title="Mark read">
-                        <Check className="h-4 w-4 text-emerald-400" />
+                        <Check className="h-4 w-4 text-emerald-500 dark:text-emerald-400" />
                       </Button>
                     ) : null}
                     <Button size="sm" variant="ghost" onClick={() => removeNotif.mutate(n.id)} title="Delete">
-                      <Trash2 className="h-4 w-4 text-rose-400" />
+                      <Trash2 className="h-4 w-4 text-rose-500 dark:text-rose-400" />
                     </Button>
                   </div>
                 </div>

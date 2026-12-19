@@ -963,9 +963,47 @@ export async function getNetWorthSummary(req: Request, res: Response): Promise<v
         .from(accounts)
         .where(and(eq(accounts.userId, req.auth!.id), eq(accounts.currency, currency), isNull(accounts.archivedAt)));
       const allTxns = await tx
-        .select({ accountId: transactions.accountId, amountMinor: transactions.amountMinor, direction: transactions.direction })
+        .select({
+          accountId: transactions.accountId,
+          categoryId: transactions.categoryId,
+          merchantName: transactions.merchantName,
+          rawDescription: transactions.rawDescription,
+          amountMinor: transactions.amountMinor,
+          direction: transactions.direction,
+          isTransfer: transactions.isTransfer,
+          occurredAt: transactions.occurredAt,
+        })
         .from(transactions)
         .where(and(eq(transactions.userId, req.auth!.id), eq(transactions.currency, currency), isNull(transactions.deletedAt)));
+
+      const userCategories = await tx
+        .select({ id: categories.id, name: categories.name })
+        .from(categories)
+        .where(or(eq(categories.userId, req.auth!.id), isNull(categories.userId)));
+      const investmentCategoryIds = new Set(
+        userCategories
+          .filter((c) => /invest|mutual|sip|stock|equity|ppf|epf|nps|gold/i.test(c.name) && !/transfer/i.test(c.name))
+          .map((c) => c.id),
+      );
+
+      const ledgerInvMap = new Map<string, { name: string; totalMinor: bigint; count: number; lastDate: string }>();
+      let ledgerInvestedTotalMinor = 0n;
+      for (const t of allTxns) {
+        if (t.direction !== "debit" || t.isTransfer || t.amountMinor <= 0n) continue;
+        if (!t.categoryId || !investmentCategoryIds.has(t.categoryId)) continue;
+        ledgerInvestedTotalMinor += t.amountMinor;
+        const label = (t.merchantName || t.rawDescription).trim();
+        const key = label.toLowerCase().replace(/\s+/g, " ").slice(0, 80);
+        const dateIso = t.occurredAt.toISOString().slice(0, 10);
+        const prev = ledgerInvMap.get(key);
+        if (prev) {
+          prev.totalMinor += t.amountMinor;
+          prev.count += 1;
+          if (dateIso > prev.lastDate) prev.lastDate = dateIso;
+        } else {
+          ledgerInvMap.set(key, { name: label, totalMinor: t.amountMinor, count: 1, lastDate: dateIso });
+        }
+      }
 
       let liquidAndAccountAssetsMinor = 0n;
       let accountLiabilitiesMinor = 0n;
@@ -1035,6 +1073,13 @@ export async function getNetWorthSummary(req: Request, res: Response): Promise<v
         totalLiabilitiesMinor: totalLiabilitiesMinor.toString(),
         accountBreakdown,
         assets: userAssets.map((a) => ({ ...a, currentValueMinor: a.currentValueMinor.toString() })),
+        ledgerInvestments: {
+          totalMinor: ledgerInvestedTotalMinor.toString(),
+          count: ledgerInvMap.size,
+          items: [...ledgerInvMap.entries()]
+            .map(([key, v]) => ({ key, name: v.name, totalMinor: v.totalMinor.toString(), count: v.count, lastDate: v.lastDate }))
+            .sort((a, b) => Number(BigInt(b.totalMinor) - BigInt(a.totalMinor))),
+        },
         loans: userLoans.map((l) => ({ ...l, principalMinor: l.principalMinor.toString(), emiMinor: l.emiMinor.toString() })),
         allocation: [...allocationByType.entries()].map(([type, valueMinor]) => ({ type, valueMinor: valueMinor.toString() })),
         snapshots: snapshots.map((s) => ({

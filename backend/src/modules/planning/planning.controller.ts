@@ -252,8 +252,143 @@ export async function createLoan(req: Request, res: Response): Promise<void> { c
 export async function deleteLoan(req: Request, res: Response): Promise<void> { const id = idParam(req, res); if (!id) return; try { const [x] = await withUserContext(req.auth!.id, (tx) => tx.delete(loans).where(and(eq(loans.id, id), eq(loans.userId, req.auth!.id))).returning({ id: loans.id })); if (!x) { fail(res, "Loan not found.", 404); return; } res.json({ success: true, message: "Loan deleted." }); } catch (e) { console.error(e); fail(res, "Unable to delete loan.", 500); } }
 
 // ---------------------------- Recurring payments ---------------------------
+const KNOWN_SUBSCRIPTION_BRANDS = /\b(spotify|netflix|amazon\s*prime|prime\s*video|hotstar|jiohotstar|youtube\s*premium|apple\s*music|icloud|chatgpt|openai|jiofiber|sonyliv|zee5|cult\.?fit|audible|adobe|canva|notion|google\s*one)\b/i;
+
+type PlanningTx = Parameters<Parameters<typeof withUserContext>[1]>[0];
+
+/**
+ * Promotes transactions categorized under "Subscriptions" (or matching well-known OTT/SaaS brands)
+ * into recurring_series rows so 1-month statements still populate the Subscriptions screen immediately.
+ */
+async function syncCategorizedSubscriptions(tx: PlanningTx, userId: string): Promise<Array<{
+  id: string;
+  merchantName: string;
+  intervalDays: number;
+  avgAmountMinor: string;
+  nextExpected: string;
+  confidence: number;
+  kind: "subscription";
+  sampleCount: number;
+  linkedTransactions: number;
+  status: "detected";
+}>> {
+  const userCategories = await tx
+    .select({ id: categories.id, name: categories.name })
+    .from(categories)
+    .where(or(eq(categories.userId, userId), isNull(categories.userId)));
+
+  const subscriptionCategoryIds = new Set(
+    userCategories
+      .filter((c) => /subscription|ott|streaming/i.test(c.name))
+      .map((c) => c.id),
+  );
+
+  const debitRows = await tx
+    .select({
+      id: transactions.id,
+      merchantName: transactions.merchantName,
+      rawDescription: transactions.rawDescription,
+      categoryId: transactions.categoryId,
+      amountMinor: transactions.amountMinor,
+      occurredAt: transactions.occurredAt,
+    })
+    .from(transactions)
+    .where(and(
+      eq(transactions.userId, userId),
+      eq(transactions.direction, "debit"),
+      eq(transactions.isTransfer, false),
+      isNull(transactions.deletedAt),
+    ))
+    .orderBy(desc(transactions.occurredAt));
+
+  const matchedRows = debitRows.filter((row) => {
+    if (row.amountMinor <= 0n) return false;
+    if (row.categoryId && subscriptionCategoryIds.has(row.categoryId)) return true;
+    const label = `${row.merchantName ?? ""} ${row.rawDescription}`;
+    return KNOWN_SUBSCRIPTION_BRANDS.test(label);
+  });
+  if (matchedRows.length === 0) return [];
+
+  const existingSeries = await tx
+    .select()
+    .from(recurringSeries)
+    .where(eq(recurringSeries.userId, userId));
+  const existingKeys = new Set(existingSeries.map((s) => normalizeRecurringMerchant(s.merchantName)));
+
+  const grouped = new Map<string, typeof matchedRows>();
+  for (const row of matchedRows) {
+    const label = (row.merchantName || row.rawDescription).trim();
+    const key = normalizeRecurringMerchant(label) || label.toLowerCase().slice(0, 60);
+    if (!key || existingKeys.has(key)) continue;
+    const arr = grouped.get(key) ?? [];
+    arr.push(row);
+    grouped.set(key, arr);
+  }
+
+  const createdItems: Array<{
+    id: string;
+    merchantName: string;
+    intervalDays: number;
+    avgAmountMinor: string;
+    nextExpected: string;
+    confidence: number;
+    kind: "subscription";
+    sampleCount: number;
+    linkedTransactions: number;
+    status: "detected";
+  }> = [];
+
+  for (const [, group] of grouped) {
+    const latest = group[0]!;
+    const avgMinor = group.reduce((sum, item) => sum + item.amountMinor, 0n) / BigInt(group.length);
+    const nextDate = new Date(latest.occurredAt);
+    nextDate.setUTCDate(nextDate.getUTCDate() + 30);
+    const nextExpected = nextDate.toISOString().slice(0, 10);
+    const merchantName = (latest.merchantName || latest.rawDescription).trim().slice(0, 180);
+
+    const [created] = await tx.insert(recurringSeries).values({
+      userId,
+      merchantName,
+      categoryId: latest.categoryId ?? null,
+      avgAmountMinor: avgMinor,
+      intervalDays: 30,
+      nextExpected,
+      confidence: 0.88,
+      status: "detected",
+      kind: "subscription",
+    }).returning({ id: recurringSeries.id });
+    if (!created) continue;
+
+    const txIds = group.map((g) => g.id);
+    const linked = await tx
+      .update(transactions)
+      .set({ recurringSeriesId: created.id })
+      .where(and(
+        eq(transactions.userId, userId),
+        inArray(transactions.id, txIds),
+        isNull(transactions.recurringSeriesId),
+      ))
+      .returning({ id: transactions.id });
+
+    createdItems.push({
+      id: created.id,
+      merchantName,
+      intervalDays: 30,
+      avgAmountMinor: avgMinor.toString(),
+      nextExpected,
+      confidence: 0.88,
+      kind: "subscription",
+      sampleCount: group.length,
+      linkedTransactions: linked.length,
+      status: "detected",
+    });
+  }
+
+  return createdItems;
+}
+
 const recurringInput = z.object({ merchantName: z.string().trim().min(1).max(180), categoryId: uuid.optional(), avgAmountMinor: money, intervalDays: z.number().int().min(1).max(365), nextExpected: date.optional(), confidence: z.number().min(0).max(1).optional(), kind: z.enum(["subscription", "bill", "emi", "salary"]), status: z.enum(["detected", "confirmed", "dismissed", "ended"]).default("detected") });
-export async function listRecurring(req: Request, res: Response): Promise<void> { try { const data = await withUserContext(req.auth!.id, (tx) => tx.select().from(recurringSeries).where(eq(recurringSeries.userId, req.auth!.id)).orderBy(desc(recurringSeries.nextExpected))); res.json({ success: true, count: data.length, data: data.map((x) => ({ ...x, avgAmountMinor: x.avgAmountMinor.toString() })) }); } catch (e) { console.error(e); fail(res, "Unable to fetch recurring payments.", 500); } }
+export async function listRecurring(req: Request, res: Response): Promise<void> { try { const data = await withUserContext(req.auth!.id, async (tx) => { await syncCategorizedSubscriptions(tx, req.auth!.id); return tx.select().from(recurringSeries).where(eq(recurringSeries.userId, req.auth!.id)).orderBy(desc(recurringSeries.nextExpected)); }); res.json({ success: true, count: data.length, data: data.map((x) => ({ ...x, avgAmountMinor: x.avgAmountMinor.toString() })) }); } catch (e) { console.error(e); fail(res, "Unable to fetch recurring payments.", 500); } }
 export async function createRecurring(req: Request, res: Response): Promise<void> { const p = recurringInput.safeParse(req.body); if (!p.success) { fail(res, "Invalid recurring payment details."); return; } try { const [x] = await withUserContext(req.auth!.id, async (tx) => { if (p.data.categoryId) { const [c] = await tx.select({ id: categories.id }).from(categories).where(and(eq(categories.id, p.data.categoryId), or(eq(categories.userId, req.auth!.id), isNull(categories.userId)))).limit(1); if (!c) throw new Error("CATEGORY_NOT_FOUND"); } return tx.insert(recurringSeries).values({ userId: req.auth!.id, merchantName: p.data.merchantName, avgAmountMinor: BigInt(p.data.avgAmountMinor), intervalDays: p.data.intervalDays, categoryId: p.data.categoryId ?? null, nextExpected: p.data.nextExpected ?? null, confidence: p.data.confidence ?? null, kind: p.data.kind, status: p.data.status }).returning(); }); if (!x) throw new Error("CREATE_FAILED"); res.status(201).json({ success: true, data: { ...x, avgAmountMinor: x.avgAmountMinor.toString() } }); } catch (e) { if (e instanceof Error && e.message === "CATEGORY_NOT_FOUND") { fail(res, "Category not found.", 404); return; } console.error(e); fail(res, "Unable to create recurring payment.", 500); } }
 export async function updateRecurringStatus(req: Request, res: Response): Promise<void> { const id = idParam(req, res); if (!id) return; const p = z.object({ status: z.enum(["detected", "confirmed", "dismissed", "ended"]) }).safeParse(req.body); if (!p.success) { fail(res, "Invalid recurring status."); return; } try { const [x] = await withUserContext(req.auth!.id, (tx) => tx.update(recurringSeries).set({ status: p.data.status }).where(and(eq(recurringSeries.id, id), eq(recurringSeries.userId, req.auth!.id))).returning()); if (!x) { fail(res, "Recurring payment not found.", 404); return; } res.json({ success: true, data: { ...x, avgAmountMinor: x.avgAmountMinor.toString() } }); } catch (e) { console.error(e); fail(res, "Unable to update recurring payment.", 500); } }
 
@@ -529,6 +664,11 @@ export async function detectRecurringPayments(req: Request, res: Response): Prom
           linkedTransactions: linked.length,
           status,
         });
+      }
+
+      const promotedSubscriptions = await syncCategorizedSubscriptions(tx, req.auth!.id);
+      for (const item of promotedSubscriptions) {
+        detectedItems.push(item);
       }
 
       return {

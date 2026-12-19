@@ -31,7 +31,15 @@ import { apiFetch } from "@/lib/api";
 import { formatDateShort, formatMinor } from "@/lib/money";
 import { useUiStore } from "@/stores/ui-store";
 
-const CHART_COLORS = ["#6366f1", "#10b981", "#f59e0b", "#f43f5e", "#06b6d4", "#8b5cf6", "#ec4899", "#64748b"];
+const CHART_COLORS = ["#6366f1", "#10b981", "#f59e0b", "#ec4899", "#06b6d4", "#a855f7", "#f43f5e", "#14b8a6"];
+
+const TOOLTIP_STYLE = {
+  backgroundColor: "var(--surface-solid)",
+  borderColor: "var(--border-strong)",
+  borderRadius: 12,
+  color: "var(--text)",
+  boxShadow: "0 12px 30px rgba(0,0,0,0.4)",
+};
 
 type PeriodPreset = "1m" | "3m" | "6m" | "1y" | "all";
 
@@ -344,7 +352,10 @@ export default function DashboardPage() {
                     <XAxis dataKey="month" stroke="var(--text-muted)" fontSize={12} />
                     <YAxis stroke="var(--text-muted)" fontSize={12} />
                     <Tooltip
-                      contentStyle={{ background: "var(--surface)", borderColor: "var(--border)", borderRadius: 10 }}
+                      contentStyle={TOOLTIP_STYLE}
+                      itemStyle={{ color: "var(--text)" }}
+                      labelStyle={{ color: "var(--text-muted)", fontWeight: 600 }}
+                      formatter={(value: number) => `₹${Number(value).toLocaleString("en-IN")}`}
                     />
                     <Area type="monotone" dataKey="income" name="Income (₹)" stroke="#10b981" fill="#10b981" fillOpacity={0.18} />
                     <Area type="monotone" dataKey="expense" name="Expense (₹)" stroke="#f43f5e" fill="#f43f5e" fillOpacity={0.18} />
@@ -390,7 +401,7 @@ export default function DashboardPage() {
         <div className="grid gap-4 lg:grid-cols-3">
           <Card>
             <h2 className="mb-3 font-semibold">{periodTitle} Spend by Category</h2>
-            <div className="h-56 w-full">
+            <div className="h-52 w-full">
               {pieData.length === 0 ? (
                 <div className="flex h-full items-center justify-center text-sm text-[var(--text-muted)]">No expenses in {periodTitle}</div>
               ) : (
@@ -401,11 +412,34 @@ export default function DashboardPage() {
                         <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
                       ))}
                     </Pie>
-                    <Tooltip contentStyle={{ background: "var(--surface)", borderColor: "var(--border)", borderRadius: 10 }} />
+                    <Tooltip
+                      contentStyle={TOOLTIP_STYLE}
+                      itemStyle={{ color: "var(--text)" }}
+                      labelStyle={{ color: "var(--text-muted)", fontWeight: 600 }}
+                      formatter={(value: number) => `₹${Number(value).toLocaleString("en-IN")}`}
+                    />
                   </PieChart>
                 </ResponsiveContainer>
               )}
             </div>
+            {pieData.length > 0 ? (
+              <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
+                {pieData.slice(0, 6).map((item, idx) => (
+                  <div key={item.name} className="flex items-center justify-between gap-1.5 truncate">
+                    <span className="flex items-center gap-1.5 truncate text-[var(--text-muted)]">
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: CHART_COLORS[idx % CHART_COLORS.length] }}
+                      />
+                      <span className="truncate">{item.name}</span>
+                    </span>
+                    <span className="tabular-nums font-medium">
+                      {maskAmounts ? "••••" : `₹${Math.round(item.value).toLocaleString("en-IN")}`}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
           </Card>
 
           <Card>
