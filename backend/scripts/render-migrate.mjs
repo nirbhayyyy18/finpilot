@@ -98,6 +98,18 @@ async function ensureExtensions(client) {
   return extSchemas;
 }
 
+function buildPoolConfig(rawConnectionString) {
+  const ssl = resolveDatabaseSsl(rawConnectionString);
+  if (!ssl) return { connectionString: rawConnectionString, ssl: undefined };
+
+  // Strip ?sslmode=... so pg-connection-string does not force verify-full over rejectUnauthorized: false.
+  const cleanConnectionString = rawConnectionString
+    .replace(/([?&])sslmode=[^&#]*&?/gi, "$1")
+    .replace(/[?&]$/, "");
+
+  return { connectionString: cleanConnectionString, ssl };
+}
+
 async function main() {
   const connectionString = shellDatabaseUrl || process.env.MIGRATION_DATABASE_URL || process.env.DATABASE_URL;
   if (!connectionString) {
@@ -109,9 +121,10 @@ async function main() {
     console.log(`[db:deploy] Target: ${u.username}@${u.hostname}:${u.port || 5432}${u.pathname}`);
   } catch {}
 
+  const poolConfig = buildPoolConfig(connectionString);
   const pool = new Pool({
-    connectionString,
-    ssl: resolveDatabaseSsl(connectionString),
+    connectionString: poolConfig.connectionString,
+    ssl: poolConfig.ssl,
     max: 3,
     connectionTimeoutMillis: 15_000,
   });

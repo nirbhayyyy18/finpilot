@@ -34,9 +34,29 @@ function resolveDatabaseSsl(connectionString: string): { rejectUnauthorized: fal
   return undefined;
 }
 
+function buildPoolConfig(rawConnectionString: string): {
+  connectionString: string;
+  ssl: { rejectUnauthorized: false } | undefined;
+} {
+  const ssl = resolveDatabaseSsl(rawConnectionString);
+  if (!ssl) {
+    return { connectionString: rawConnectionString, ssl: undefined };
+  }
+
+  // Strip ?sslmode=... so pg-connection-string does not treat sslmode=require as verify-full
+  // and override rejectUnauthorized: false on managed clouds (Supabase/Render).
+  const cleanConnectionString = rawConnectionString
+    .replace(/([?&])sslmode=[^&#]*&?/gi, "$1")
+    .replace(/[?&]$/, "");
+
+  return { connectionString: cleanConnectionString, ssl };
+}
+
+const poolConfig = buildPoolConfig(env.DATABASE_URL);
+
 export const pool = new Pool({
-  connectionString: env.DATABASE_URL,
-  ssl: resolveDatabaseSsl(env.DATABASE_URL),
+  connectionString: poolConfig.connectionString,
+  ssl: poolConfig.ssl,
   max: 10,
   idleTimeoutMillis: 30_000,
   connectionTimeoutMillis: 5_000,
