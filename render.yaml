@@ -28,7 +28,7 @@ services:
         fromService:
           type: web
           name: finpilot-web
-          property: host
+          envVarKey: RENDER_EXTERNAL_HOSTNAME
       - key: FRONTEND_URL
         value: http://localhost:3000
       - key: AI_API_KEY
@@ -61,8 +61,8 @@ services:
         value: production
       - key: NEXT_PUBLIC_API_BASE_URL
         value: ""
-      - key: BACKEND_HOST
+      - key: BACKEND_URL
         fromService:
           type: web
           name: finpilot-api
-          property: host
+          envVarKey: RENDER_EXTERNAL_URL
