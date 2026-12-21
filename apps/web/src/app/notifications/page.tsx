@@ -60,15 +60,19 @@ export default function NotificationsPage() {
     setDevicePerm(next);
     if (next === "granted") {
       setOptedIn(true);
-      await dispatchDeviceNotification(
+      const sent = await dispatchDeviceNotification(
         "FinPilot Alerts Enabled",
         "You will now receive budget threshold, bill, and anomaly alerts on this device.",
       );
-      setDeviceNotice("Device notifications enabled! A test notification was dispatched.");
+      setDeviceNotice(
+        sent
+          ? "Device notifications enabled! Check your phone notification bar."
+          : "Permission granted, but your browser could not display a notification here. Try installing the App or APK.",
+      );
     } else if (next === "denied") {
       setDeviceNotice("Notifications are blocked in your browser/app settings. Enable permission to receive alerts.");
     } else {
-      setDeviceNotice("This browser does not support native/Web notifications. Install the Android APK or open in Chrome.");
+      setDeviceNotice("This browser does not support notifications. Install the Android APK or open in Chrome.");
     }
   };
 

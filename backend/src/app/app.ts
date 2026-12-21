@@ -26,11 +26,14 @@ app.set("trust proxy", 1);
 
 app.use(helmet());
 
-const allowedOrigins = new Set(
-  env.FRONTEND_URL.split(",")
+const allowedOrigins = new Set([
+  "https://localhost",
+  "http://localhost",
+  "capacitor://localhost",
+  ...env.FRONTEND_URL.split(",")
     .map((origin) => origin.trim().replace(/\/$/, ""))
     .filter(Boolean),
-);
+]);
 if (env.FRONTEND_HOST) {
   const host = env.FRONTEND_HOST.replace(/^https?:\/\//i, "").replace(/\/$/, "");
   allowedOrigins.add(`https://${host}`);

@@ -1,5 +1,6 @@
 /**
  * Device & push notification helpers for both Capacitor Android APKs and Mobile/Desktop Web PWAs.
+ * Note: Chrome on Android requires ServiceWorkerRegistration.showNotification() rather than `new Notification()`.
  */
 
 export type DeviceNotifPermission = "granted" | "denied" | "default" | "unsupported";
@@ -26,6 +27,17 @@ function getCapacitorPlugins(): CapacitorNotificationPlugins | undefined {
   return (window as unknown as { Capacitor?: { Plugins?: CapacitorNotificationPlugins } }).Capacitor?.Plugins;
 }
 
+async function getServiceWorkerRegistration(): Promise<ServiceWorkerRegistration | null> {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator)) return null;
+  try {
+    const reg = await navigator.serviceWorker.register("/sw.js");
+    await navigator.serviceWorker.ready;
+    return reg;
+  } catch {
+    return null;
+  }
+}
+
 export function isDeviceNotificationOptedIn(): boolean {
   if (typeof window === "undefined") return false;
   return window.localStorage.getItem(STORAGE_KEY) === "1";
@@ -50,6 +62,7 @@ export async function requestDeviceNotificationPermission(): Promise<DeviceNotif
   }
 
   if (!("Notification" in window)) return "unsupported";
+  await getServiceWorkerRegistration();
   const perm = await Notification.requestPermission();
   if (perm === "granted") {
     window.localStorage.setItem(STORAGE_KEY, "1");
@@ -74,11 +87,27 @@ export async function dispatchDeviceNotification(title: string, body: string): P
       });
       return true;
     } catch {
-      // Fall back to web notification
+      // Fall back to Service Worker / Web Notification
     }
   }
 
   if ("Notification" in window && Notification.permission === "granted") {
+    const reg = await getServiceWorkerRegistration();
+    if (reg?.showNotification) {
+      try {
+        await reg.showNotification(title, {
+          body,
+          icon: "/icon.svg",
+          badge: "/icon.svg",
+          tag: `finpilot-${Date.now()}`,
+          data: { url: "/notifications" },
+        });
+        return true;
+      } catch {
+        // Fall back to window Notification on desktop if SW showNotification failed
+      }
+    }
+
     try {
       new Notification(title, { body, icon: "/icon.svg" });
       return true;

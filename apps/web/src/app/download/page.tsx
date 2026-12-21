@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BellRing, CheckCircle2, Download, ExternalLink, ShieldCheck, Smartphone } from "lucide-react";
+import { BellRing, CheckCircle2, Download, ExternalLink, Loader2, ShieldCheck, Smartphone } from "lucide-react";
 import { Badge, Button, Card } from "@/components/ui/primitives";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -10,8 +10,10 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
-const GITHUB_APK_RELEASE_URL =
-  "https://github.com/nirbhayyyy18/finpilot/releases/latest/download/finpilot-android.apk";
+const GITHUB_RELEASE_API =
+  "https://api.github.com/repos/nirbhayyyy18/finpilot/releases/tags/apk-latest";
+const FALLBACK_APK_URL =
+  "https://github.com/nirbhayyyy18/finpilot/releases/download/apk-latest/finpilot-android.apk";
 const GITHUB_ACTIONS_URL =
   "https://github.com/nirbhayyyy18/finpilot/actions/workflows/android-apk.yml";
 
@@ -19,6 +21,9 @@ export default function DownloadPage() {
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [pwaInstalled, setPwaInstalled] = useState(false);
   const [localApkAvailable, setLocalApkAvailable] = useState(false);
+  const [releaseApkUrl, setReleaseApkUrl] = useState<string | null>(null);
+  const [releaseApkSizeMb, setReleaseApkSizeMb] = useState<string | null>(null);
+  const [checkingApk, setCheckingApk] = useState(true);
   const [installMsg, setInstallMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -33,8 +38,25 @@ export default function DownloadPage() {
         if (res.ok) setLocalApkAvailable(true);
       })
       .catch(() => {
-        // Not bundled locally; use GitHub Release APK link
+        // Not bundled locally
       });
+
+    fetch(GITHUB_RELEASE_API)
+      .then(async (res) => {
+        if (!res.ok) return;
+        const json = (await res.json()) as {
+          assets?: Array<{ name: string; size: number; browser_download_url: string }>;
+        };
+        const apk = json.assets?.find((a) => a.name.endsWith(".apk"));
+        if (apk?.browser_download_url) {
+          setReleaseApkUrl(apk.browser_download_url);
+          setReleaseApkSizeMb((apk.size / (1024 * 1024)).toFixed(1));
+        }
+      })
+      .catch(() => {
+        // Fallback to direct release link
+      })
+      .finally(() => setCheckingApk(false));
 
     return () => window.removeEventListener("beforeinstallprompt", onBeforeInstall);
   }, []);
@@ -55,7 +77,8 @@ export default function DownloadPage() {
     }
   };
 
-  const apkHref = localApkAvailable ? "/downloads/finpilot.apk" : GITHUB_APK_RELEASE_URL;
+  const apkReady = localApkAvailable || Boolean(releaseApkUrl);
+  const apkHref = localApkAvailable ? "/downloads/finpilot.apk" : releaseApkUrl || FALLBACK_APK_URL;
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-6">
@@ -81,15 +104,27 @@ export default function DownloadPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <a
-              href={apkHref}
-              download="finpilot-android.apk"
-              target={localApkAvailable ? undefined : "_blank"}
-              rel={localApkAvailable ? undefined : "noopener noreferrer"}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-4 text-sm font-medium text-white shadow-sm hover:from-emerald-500 hover:to-teal-500"
-            >
-              <Download className="h-4 w-4" /> Download Android APK
-            </a>
+            {checkingApk ? (
+              <Button variant="secondary" disabled>
+                <Loader2 className="h-4 w-4 animate-spin" /> Checking APK...
+              </Button>
+            ) : apkReady ? (
+              <a
+                href={apkHref}
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-4 text-sm font-medium text-white shadow-sm hover:from-emerald-500 hover:to-teal-500"
+              >
+                <Download className="h-4 w-4" /> Download Android APK {releaseApkSizeMb ? `(${releaseApkSizeMb} MB)` : ""}
+              </a>
+            ) : (
+              <a
+                href={GITHUB_ACTIONS_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/15 px-4 text-sm font-medium text-amber-400 hover:bg-amber-500/25"
+              >
+                <ExternalLink className="h-4 w-4" /> APK Building on CI...
+              </a>
+            )}
             <Button variant="secondary" onClick={() => void handleInstallPwa()}>
               <Smartphone className="h-4 w-4" />
               {pwaInstalled ? "Installed" : "Install Web App (PWA)"}
@@ -111,10 +146,14 @@ export default function DownloadPage() {
                 <Download className="h-4 w-4 text-emerald-500 dark:text-emerald-400" />
                 <span>Android APK (Capacitor)</span>
               </div>
-              <Badge variant="income">Auto-built via GitHub CI</Badge>
+              <Badge variant={apkReady ? "income" : "warning"}>
+                {checkingApk ? "Checking..." : apkReady ? "APK Ready" : "Building on CI"}
+              </Badge>
             </div>
             <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-              The <strong>Download Android APK</strong> button fetches the latest <code className="text-indigo-500 dark:text-indigo-300">finpilot-android.apk</code> published by GitHub Actions, pre-wired to your live Render API.
+              {apkReady
+                ? "Tap Download Android APK above to download finpilot-android.apk directly onto your phone (enable Install unknown apps if prompted by Android)."
+                : "GitHub Actions is compiling finpilot-android.apk. Reload in a couple of minutes or tap Install Web App (PWA) right now."}
             </p>
             <a
               href={GITHUB_ACTIONS_URL}
@@ -122,7 +161,7 @@ export default function DownloadPage() {
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-500 dark:text-indigo-400 hover:underline"
             >
-              Check APK build status on GitHub Actions <ExternalLink className="h-3 w-3" />
+              View APK build status on GitHub Actions <ExternalLink className="h-3 w-3" />
             </a>
           </div>
 
@@ -132,9 +171,9 @@ export default function DownloadPage() {
               <span>Phone Notifications &amp; Privacy</span>
             </div>
             <ul className="space-y-2 text-xs text-[var(--text-muted)] list-disc pl-4 leading-relaxed">
-              <li>Enable phone alerts inside <strong>Notifications</strong> to receive budget, anomaly, and bill alerts on your device.</li>
+              <li>Enable phone alerts inside <strong>Notifications</strong> to receive budget, anomaly, and bill alerts in your Android notification tray.</li>
               <li>Privacy masking hides <span className="font-semibold text-[var(--text)]">₹</span> balances across all screens in one tap.</li>
-              <li>Install as a PWA anytime via Chrome menu (&vellip; &rarr; Install app) if you don&apos;t want to sideload an APK.</li>
+              <li>Install as a PWA anytime via Chrome menu (&vellip; &rarr; Install app) for native-like speed without sideloading.</li>
             </ul>
           </div>
         </div>

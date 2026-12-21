@@ -29,6 +29,11 @@ export function Providers({ children }: { children: ReactNode }) {
     } else {
       document.documentElement.classList.toggle("dark", theme === "dark");
     }
+    if ("serviceWorker" in navigator) {
+      void navigator.serviceWorker.register("/sw.js").catch(() => {
+        // Ignore registration errors in unsupported/private contexts
+      });
+    }
     // Hydrate once on mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

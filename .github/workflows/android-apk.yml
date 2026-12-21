@@ -19,9 +19,6 @@ permissions:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: apps/web
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,19 +29,25 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: "temurin"
-          java-version: "17"
-      - run: npm ci
-      - run: npm install --no-save @capacitor/core @capacitor/cli @capacitor/android @capacitor/local-notifications @capacitor/push-notifications
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+      - name: Install dependencies and Capacitor 7 plugins
+        working-directory: apps/web
+        run: |
+          npm ci
+          npm install --no-save @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7 @capacitor/local-notifications@^7 @capacitor/push-notifications@^7
       - name: Build static web bundle for Capacitor
+        working-directory: apps/web
         env:
           NEXT_PUBLIC_API_BASE_URL: ${{ inputs.api_base_url || 'https://finpilot-api-1v3k.onrender.com' }}
         run: npm run build:mobile
       - name: Generate Android project & compile debug APK
+        working-directory: apps/web
         run: |
           if [ ! -d "android" ]; then npx cap add android; fi
           npx cap sync android
           cd android && chmod +x gradlew && ./gradlew assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk ../../finpilot-android.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/finpilot-android.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: finpilot-android-apk
