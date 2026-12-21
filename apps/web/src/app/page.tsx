@@ -25,7 +25,7 @@ import { apiFetch, refreshAccessToken } from "@/lib/api";
 import { getAccessToken, setAuthSession, type AuthUser } from "@/lib/auth";
 import { Button, Card } from "@/components/ui/primitives";
 import { useUiStore } from "@/stores/ui-store";
-import { isNativeCapacitor } from "@/mobile/platform";
+import { IS_MOBILE_BUILD, isNativeCapacitor, isStandalonePwa } from "@/mobile/platform";
 
 type PreviewTab = "overview" | "activity" | "ai";
 
@@ -51,13 +51,13 @@ export default function LandingPage() {
   const [error, setError] = useState<string | null>(null);
   const [previewTab, setPreviewTab] = useState<PreviewTab>("overview");
   const [promptIdx, setPromptIdx] = useState(0);
-  const [isNativeApp, setIsNativeApp] = useState(false);
+  const [isNativeApp, setIsNativeApp] = useState(IS_MOBILE_BUILD);
   const [checkingNativeSession, setCheckingNativeSession] = useState(true);
 
   useEffect(() => {
-    const native = isNativeCapacitor();
-    setIsNativeApp(native);
-    if (!native) {
+    const appMode = IS_MOBILE_BUILD || isNativeCapacitor() || isStandalonePwa();
+    setIsNativeApp(appMode);
+    if (!appMode) {
       setCheckingNativeSession(false);
       return;
     }

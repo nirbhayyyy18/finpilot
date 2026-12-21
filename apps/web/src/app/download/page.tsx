@@ -21,6 +21,7 @@ export default function DownloadPage() {
   const [localApkAvailable, setLocalApkAvailable] = useState(false);
   const [releaseApkUrl, setReleaseApkUrl] = useState<string | null>(null);
   const [apkSizeMb, setApkSizeMb] = useState<string | null>(null);
+  const [apkUpdatedLabel, setApkUpdatedLabel] = useState<string | null>(null);
   const [installMsg, setInstallMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -42,12 +43,17 @@ export default function DownloadPage() {
       .then(async (res) => {
         if (!res.ok) return;
         const json = (await res.json()) as {
-          assets?: Array<{ name: string; size: number; browser_download_url: string }>;
+          updated_at?: string;
+          assets?: Array<{ name: string; size: number; updated_at?: string; browser_download_url: string }>;
         };
         const apk = json.assets?.find((a) => a.name.endsWith(".apk"));
         if (apk?.browser_download_url) {
-          setReleaseApkUrl(apk.browser_download_url);
+          const stamp = apk.updated_at || json.updated_at || "";
+          setReleaseApkUrl(stamp ? `${apk.browser_download_url}?v=${encodeURIComponent(stamp)}` : apk.browser_download_url);
           setApkSizeMb((apk.size / (1024 * 1024)).toFixed(1));
+          if (stamp) {
+            setApkUpdatedLabel(new Date(stamp).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }));
+          }
         }
       })
       .catch(() => {
@@ -113,6 +119,11 @@ export default function DownloadPage() {
               {pwaInstalled ? "Installed" : "Install Web App (PWA)"}
             </Button>
           </div>
+          {apkUpdatedLabel ? (
+            <p className="text-xs text-[var(--text-muted)]">
+              Latest Android build: {apkUpdatedLabel}. Uninstall any previous FinPilot app/shortcut before installing if updating.
+            </p>
+          ) : null}
 
           {installMsg ? (
             <div className="flex items-center gap-2 rounded-xl border border-indigo-500/30 bg-indigo-500/10 p-3 text-xs text-indigo-600 dark:text-indigo-200">

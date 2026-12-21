@@ -50,8 +50,11 @@ export async function getDeviceNotificationPermissionAsync(): Promise<DeviceNoti
   return Notification.permission;
 }
 
-export async function requestDeviceNotificationPermission(): Promise<DeviceNotifPermission> {
-  if (typeof window === "undefined") return "unsupported";
+export async function requestDeviceNotificationPermission(): Promise<{
+  status: DeviceNotifPermission;
+  error?: string;
+}> {
+  if (typeof window === "undefined") return { status: "unsupported" };
 
   if (isNativeCapacitor()) {
     try {
@@ -71,19 +74,22 @@ export async function requestDeviceNotificationPermission(): Promise<DeviceNotif
           // Ignore if channel already exists
         }
       }
-      return granted ? "granted" : "denied";
-    } catch {
-      return "denied";
+      return { status: granted ? "granted" : "denied" };
+    } catch (err) {
+      return {
+        status: "denied",
+        error: err instanceof Error ? err.message : "Could not request Android notification permission.",
+      };
     }
   }
 
-  if (!("Notification" in window)) return "unsupported";
+  if (!("Notification" in window)) return { status: "unsupported" };
   await getServiceWorkerRegistration();
   const perm = await Notification.requestPermission();
   if (perm === "granted") {
     window.localStorage.setItem(STORAGE_KEY, "1");
   }
-  return perm;
+  return { status: perm };
 }
 
 export async function dispatchDeviceNotification(title: string, body: string): Promise<boolean> {

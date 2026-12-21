@@ -58,7 +58,7 @@ export default function NotificationsPage() {
   }, [notifQ.data, optedIn, devicePerm]);
 
   const handleEnableDeviceAlerts = async () => {
-    const next = await requestDeviceNotificationPermission();
+    const { status: next, error } = await requestDeviceNotificationPermission();
     setDevicePerm(next);
     if (next === "granted") {
       setOptedIn(true);
@@ -72,9 +72,12 @@ export default function NotificationsPage() {
           : "Permission granted, but your browser could not display a notification here. Try installing the App or APK.",
       );
     } else if (next === "denied") {
-      setDeviceNotice("Notifications are blocked in your browser/app settings. Enable permission to receive alerts.");
+      setDeviceNotice(
+        error ||
+          "Notifications are blocked in your Android/browser app settings. Enable notification permission for FinPilot in Settings.",
+      );
     } else {
-      setDeviceNotice("This browser does not support notifications. Install the Android APK or open in Chrome.");
+      setDeviceNotice("This browser does not support web notifications. Open in Chrome or download the Android APK.");
     }
   };
 

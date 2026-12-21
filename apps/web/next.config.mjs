@@ -2,7 +2,12 @@
 const isMobileExport = process.env.MOBILE_EXPORT === "1";
 
 const nextConfig = {
-  ...(isMobileExport ? { output: "export", images: { unoptimized: true } } : { output: "standalone" }),
+  env: {
+    NEXT_PUBLIC_APP_MODE: isMobileExport ? "mobile" : "web",
+  },
+  ...(isMobileExport
+    ? { output: "export", trailingSlash: true, images: { unoptimized: true } }
+    : { output: "standalone" }),
   reactStrictMode: true,
 };
 
