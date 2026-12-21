@@ -6,9 +6,11 @@ import {
   asc,
   eq,
   gte,
+  inArray,
   lt,
   isNull,
   notExists,
+  or,
   sql,
 } from "drizzle-orm";
 
@@ -157,7 +159,30 @@ async function getBudgetSpentMinor(
     lt(transactions.occurredAt, range.end),
   ];
   const normalConditions = [...conditions];
-  if (categoryId) normalConditions.push(eq(transactions.categoryId, categoryId));
+  let matchedCategoryIds: string[] | null = null;
+  if (categoryId) {
+    const [targetCat] = await tx
+      .select({ name: categories.name, kind: categories.kind })
+      .from(categories)
+      .where(eq(categories.id, categoryId))
+      .limit(1);
+    if (targetCat) {
+      const siblingCats = await tx
+        .select({ id: categories.id })
+        .from(categories)
+        .where(
+          and(
+            eq(categories.kind, targetCat.kind),
+            sql`lower(${categories.name}) = ${targetCat.name.trim().toLowerCase()}`,
+          ),
+        );
+      matchedCategoryIds = siblingCats.length > 0 ? siblingCats.map((c) => c.id) : [categoryId];
+    } else {
+      matchedCategoryIds = [categoryId];
+    }
+  }
+
+  if (matchedCategoryIds) normalConditions.push(inArray(transactions.categoryId, matchedCategoryIds));
 
   const [normal] = await tx.select({
     total: sql<string>`COALESCE(SUM(${transactions.amountMinor}), 0)::text`,
@@ -169,7 +194,7 @@ async function getBudgetSpentMinor(
   ));
 
   const splitConditions = [...conditions];
-  if (categoryId) splitConditions.push(eq(transactionSplits.categoryId, categoryId));
+  if (matchedCategoryIds) splitConditions.push(inArray(transactionSplits.categoryId, matchedCategoryIds));
   const [split] = await tx.select({
     total: sql<string>`COALESCE(SUM(${transactionSplits.amountMinor}), 0)::text`,
   }).from(transactionSplits).innerJoin(
@@ -186,6 +211,7 @@ async function getBudgetSpentMinor(
 async function validateExpenseCategory(
   tx: DbTransaction,
   categoryId: string | null | undefined,
+  userId?: string,
 ) {
   if (categoryId === undefined || categoryId === null) {
     return true;
@@ -194,7 +220,14 @@ async function validateExpenseCategory(
   const [category] = await tx
     .select()
     .from(categories)
-    .where(eq(categories.id, categoryId))
+    .where(
+      userId
+        ? and(
+            eq(categories.id, categoryId),
+            or(isNull(categories.userId), eq(categories.userId, userId)),
+          )
+        : eq(categories.id, categoryId),
+    )
     .limit(1);
 
   return category?.kind === "expense";
@@ -233,6 +266,7 @@ export async function createBudget(
       const validCategory = await validateExpenseCategory(
         tx,
         input.categoryId,
+        userId,
       );
 
       if (!validCategory) {
@@ -640,6 +674,131 @@ export async function getBudgetHistory(
 // ---------------------------------------------
 
 
+async function checkAndEmitBudgetThresholds(
+  tx: DbTransaction,
+  userId: string,
+  budget: typeof budgets.$inferSelect,
+  percentageUsed: number,
+): Promise<number[]> {
+  const triggeredThresholds = budget.alertThresholds.filter(
+    (threshold) => percentageUsed >= threshold,
+  );
+
+  if (triggeredThresholds.length > 0) {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${budget.id}, 0))`);
+
+    const existingNotifications = await tx
+      .select({ data: notifications.data })
+      .from(notifications)
+      .where(
+        and(
+          eq(notifications.userId, userId),
+          eq(notifications.type, "budget_threshold"),
+        ),
+      );
+
+    for (const threshold of triggeredThresholds) {
+      const alreadySent = existingNotifications.some(
+        (item) => item.data?.budgetId === budget.id && item.data?.threshold === threshold,
+      );
+      if (!alreadySent) {
+        await tx.insert(notifications).values({
+          userId,
+          type: "budget_threshold",
+          title: `Budget ${threshold}% reached`,
+          body: `You have used ${percentageUsed.toFixed(1)}% of this budget.`,
+          data: { budgetId: budget.id, threshold, percentageUsed },
+        });
+      }
+    }
+  }
+
+  return triggeredThresholds;
+}
+
+/**
+ * Evaluates all user budgets whose period covers any of `dates` (e.g. after
+ * committing a mid-month bank statement upload) and triggers threshold alerts.
+ */
+export async function syncBudgetAlertsForDates(
+  tx: DbTransaction,
+  userId: string,
+  dates: Date[],
+): Promise<void> {
+  if (!dates.length) return;
+
+  const userBudgets = await tx
+    .select()
+    .from(budgets)
+    .where(eq(budgets.userId, userId));
+
+  if (!userBudgets.length) return;
+
+  const [profile] = await tx
+    .select({ currency: userProfiles.currency })
+    .from(userProfiles)
+    .where(eq(userProfiles.userId, userId))
+    .limit(1);
+  const currency = profile?.currency ?? "INR";
+
+  for (const budget of userBudgets) {
+    const range = getPeriodRange(budget.period, budget.month);
+    const touchesBudgetPeriod = dates.some(
+      (dt) => dt >= range.start && dt < range.end,
+    );
+    if (!touchesBudgetPeriod) continue;
+
+    const spentMinor = await getBudgetSpentMinor(
+      tx,
+      userId,
+      budget.categoryId,
+      range,
+      currency,
+    );
+
+    let rolloverMinor = 0n;
+    if (budget.rollover) {
+      const previousStart = getPreviousPeriodStart(budget.period, budget.month);
+      const [previousBudget] = await tx
+        .select()
+        .from(budgets)
+        .where(
+          and(
+            eq(budgets.userId, userId),
+            eq(budgets.period, budget.period),
+            eq(budgets.month, previousStart),
+            budget.categoryId === null
+              ? isNull(budgets.categoryId)
+              : eq(budgets.categoryId, budget.categoryId),
+          ),
+        )
+        .limit(1);
+      if (previousBudget) {
+        const previousRange = getPeriodRange(previousBudget.period, previousBudget.month);
+        const previousSpent = await getBudgetSpentMinor(
+          tx,
+          userId,
+          previousBudget.categoryId,
+          previousRange,
+          currency,
+        );
+        rolloverMinor =
+          previousBudget.limitMinor > previousSpent
+            ? previousBudget.limitMinor - previousSpent
+            : 0n;
+      }
+    }
+
+    const { percentageUsed } = calculateBudgetAmounts(
+      budget.limitMinor,
+      spentMinor,
+      rolloverMinor,
+    );
+
+    await checkAndEmitBudgetThresholds(tx, userId, budget, percentageUsed);
+  }
+}
+
 export async function getBudgetProgress(
   req: Request,
   res: Response,
@@ -743,38 +902,12 @@ export async function getBudgetProgress(
         upcomingRecurringMinor,
       });
 
-      const triggeredThresholds = budget.alertThresholds.filter(
-        (threshold) => percentageUsed >= threshold,
+      const triggeredThresholds = await checkAndEmitBudgetThresholds(
+        tx,
+        userId,
+        budget,
+        percentageUsed,
       );
-
-      // Serialize threshold checks for this budget. The transaction-scoped
-      // advisory lock prevents two concurrent progress requests from both
-      // observing a missing notification and inserting duplicates.
-      if (triggeredThresholds.length > 0) {
-        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${budget.id}, 0))`);
-
-        const existingNotifications = await tx
-          .select({ data: notifications.data })
-          .from(notifications)
-          .where(and(
-            eq(notifications.userId, userId),
-            eq(notifications.type, "budget_threshold"),
-          ));
-        for (const threshold of triggeredThresholds) {
-          const alreadySent = existingNotifications.some(
-            (item) => item.data?.budgetId === budget.id && item.data?.threshold === threshold,
-          );
-          if (!alreadySent) {
-            await tx.insert(notifications).values({
-              userId,
-              type: "budget_threshold",
-              title: `Budget ${threshold}% reached`,
-              body: `You have used ${percentageUsed.toFixed(1)}% of this budget.`,
-              data: { budgetId: budget.id, threshold, percentageUsed },
-            });
-          }
-        }
-      }
 
       return {
         budget,
@@ -876,7 +1009,12 @@ export async function suggestBudgets(
       const expenseCategories = await tx
         .select({ id: categories.id, name: categories.name })
         .from(categories)
-        .where(eq(categories.kind, "expense"));
+        .where(
+          and(
+            eq(categories.kind, "expense"),
+            or(isNull(categories.userId), eq(categories.userId, userId)),
+          ),
+        );
       const categoryNameById = new Map(expenseCategories.map((c) => [c.id, c.name]));
 
       const txnRows = await tx

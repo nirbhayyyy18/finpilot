@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeftRight,
@@ -16,12 +16,15 @@ import {
   Eye,
   EyeOff,
   LayoutDashboard,
+  Loader2,
   LogOut,
   Menu,
   Moon,
   PiggyBank,
   Repeat,
+  RotateCcw,
   Search,
+  Send,
   Settings,
   Sparkles,
   Sun,
@@ -32,6 +35,7 @@ import {
   X,
 } from "lucide-react";
 import { apiFetch, refreshAccessToken, streamSsePost } from "@/lib/api";
+import { AiMarkdown } from "@/components/ai-markdown";
 import { clearAuthSession, getAccessToken, getAuthUser } from "@/lib/auth";
 import { formatMinor } from "@/lib/money";
 import { isNativeCapacitor } from "@/mobile/platform";
@@ -75,8 +79,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [drawerPrompt, setDrawerPrompt] = useState("");
-  const [drawerReply, setDrawerReply] = useState("");
+  const [drawerSessionId, setDrawerSessionId] = useState<string | null>(null);
+  const [drawerMessages, setDrawerMessages] = useState<
+    Array<{ id: string; role: "user" | "assistant"; content: string; isError?: boolean }>
+  >([]);
   const [drawerLoading, setDrawerLoading] = useState(false);
+  const [drawerToolLabel, setDrawerToolLabel] = useState<string | null>(null);
 
   const user = getAuthUser();
 
@@ -147,24 +155,116 @@ export function AppShell({ children }: { children: ReactNode }) {
     router.push("/");
   };
 
-  const askQuickAi = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!drawerPrompt.trim() || drawerLoading) return;
+  const drawerEndRef = useRef<HTMLDivElement | null>(null);
+  const drawerAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    drawerEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [drawerMessages, drawerLoading, drawerToolLabel]);
+
+  const sendQuickPrompt = async (rawText: string) => {
+    const prompt = rawText.trim();
+    if (!prompt || drawerLoading) return;
+
+    drawerAbortRef.current?.abort();
+    const abortCtrl = new AbortController();
+    drawerAbortRef.current = abortCtrl;
+
+    const userMsgId = `u-${Date.now()}`;
+    const assistantMsgId = `a-${Date.now() + 1}`;
+    setDrawerPrompt("");
     setDrawerLoading(true);
-    setDrawerReply("");
+    setDrawerToolLabel(null);
+    setDrawerMessages((prev) => [
+      ...prev,
+      { id: userMsgId, role: "user", content: prompt },
+      { id: assistantMsgId, role: "assistant", content: "" },
+    ]);
+
+    let streamedText = "";
+    let streamErrorMsg: string | null = null;
+
     try {
-      await streamSsePost("/api/ai/chat/stream", { message: drawerPrompt }, {
-        onEvent: (event, data) => {
-          if (event === "token" && data && typeof data === "object" && "text" in data) {
-            setDrawerReply((prev) => prev + String((data as { text: string }).text));
-          }
+      await streamSsePost(
+        "/api/ai/chat/stream",
+        { sessionId: drawerSessionId || undefined, message: prompt },
+        {
+          signal: abortCtrl.signal,
+          onEvent: (event, data) => {
+            const obj = (typeof data === "object" && data !== null ? data : {}) as Record<string, unknown>;
+            if (event === "tool_start" && typeof obj.name === "string") {
+              setDrawerToolLabel(obj.name.replaceAll("_", " "));
+            } else if (event === "token" && typeof obj.text === "string") {
+              streamedText += obj.text;
+              setDrawerMessages((prev) =>
+                prev.map((m) => (m.id === assistantMsgId ? { ...m, content: streamedText } : m)),
+              );
+            } else if (event === "done" && typeof obj.sessionId === "string") {
+              setDrawerSessionId(obj.sessionId);
+            } else if (event === "error") {
+              streamErrorMsg =
+                typeof obj.message === "string" ? obj.message : "AI stream returned an error.";
+            }
+          },
         },
-      });
-    } catch {
-      setDrawerReply("Unable to reach AI assistant right now.");
+      );
+
+      if (!streamedText.trim() && !abortCtrl.signal.aborted) {
+        const fallback = await apiFetch<{ data?: { sessionId?: string; reply?: string } }>("/api/ai/chat", {
+          method: "POST",
+          body: JSON.stringify({ sessionId: drawerSessionId || undefined, message: prompt }),
+          signal: abortCtrl.signal,
+        });
+        const reply = fallback.data?.reply?.trim();
+        if (fallback.data?.sessionId) setDrawerSessionId(fallback.data.sessionId);
+        if (reply) {
+          setDrawerMessages((prev) =>
+            prev.map((m) => (m.id === assistantMsgId ? { ...m, content: reply } : m)),
+          );
+          return;
+        }
+        throw new Error(streamErrorMsg || "No reply returned from FinPilot AI.");
+      }
+    } catch (err) {
+      if (abortCtrl.signal.aborted) return;
+      try {
+        const fallback = await apiFetch<{ data?: { sessionId?: string; reply?: string } }>("/api/ai/chat", {
+          method: "POST",
+          body: JSON.stringify({ sessionId: drawerSessionId || undefined, message: prompt }),
+        });
+        if (fallback.data?.sessionId) setDrawerSessionId(fallback.data.sessionId);
+        const reply = fallback.data?.reply?.trim();
+        if (reply) {
+          setDrawerMessages((prev) =>
+            prev.map((m) => (m.id === assistantMsgId ? { ...m, content: reply } : m)),
+          );
+          return;
+        }
+      } catch (fallbackErr) {
+        const msg =
+          fallbackErr instanceof Error
+            ? fallbackErr.message
+            : err instanceof Error
+              ? err.message
+              : "Unable to reach AI assistant right now.";
+        setDrawerMessages((prev) =>
+          prev.map((m) => (m.id === assistantMsgId ? { ...m, content: msg, isError: true } : m)),
+        );
+        return;
+      }
+      const fallbackMsg = err instanceof Error ? err.message : "Unable to reach AI assistant right now.";
+      setDrawerMessages((prev) =>
+        prev.map((m) => (m.id === assistantMsgId ? { ...m, content: fallbackMsg, isError: true } : m)),
+      );
     } finally {
+      setDrawerToolLabel(null);
       setDrawerLoading(false);
     }
+  };
+
+  const askQuickAi = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await sendQuickPrompt(drawerPrompt);
   };
 
   if (!authReady) {
@@ -454,7 +554,23 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Bot className="h-5 w-5 text-indigo-400" />
                 <span>Quick FinPilot AI</span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
+                {drawerMessages.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      drawerAbortRef.current?.abort();
+                      setDrawerLoading(false);
+                      setDrawerToolLabel(null);
+                      setDrawerSessionId(null);
+                      setDrawerMessages([]);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+                    title="Start new conversation"
+                  >
+                    <RotateCcw className="h-3 w-3" /> New
+                  </button>
+                ) : null}
                 <Link
                   href="/assistant"
                   onClick={() => setChatDrawerOpen(false)}
@@ -462,17 +578,71 @@ export function AppShell({ children }: { children: ReactNode }) {
                 >
                   Full screen
                 </Link>
-                <button onClick={() => setChatDrawerOpen(false)}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    drawerAbortRef.current?.abort();
+                    setChatDrawerOpen(false);
+                  }}
+                >
                   <X className="h-4 w-4" />
                 </button>
               </div>
             </div>
-            <div className="flex-1 overflow-y-auto py-4 text-sm whitespace-pre-wrap">
-              {drawerReply || (
-                <p className="text-[var(--text-muted)]">
-                  Ask anything in English or Hinglish, e.g. &ldquo;Is mahine Swiggy pe kitna kharch hua?&rdquo; or &ldquo;Compare Old vs New tax on 15L.&rdquo;
-                </p>
+            <div className="flex-1 space-y-3 overflow-y-auto py-4 pr-1 text-sm">
+              {drawerMessages.length === 0 ? (
+                <div className="space-y-3">
+                  <p className="text-xs leading-relaxed text-[var(--text-muted)]">
+                    Ask anything in English or Hinglish, e.g. &ldquo;Is mahine Swiggy pe kitna kharch hua?&rdquo; or &ldquo;Compare Old vs New tax on 15L.&rdquo;
+                  </p>
+                  <div className="flex flex-col gap-2">
+                    {[
+                      "Give me a quick spending summary for this month",
+                      "How are my active budgets progressing?",
+                      "Any upcoming SIPs, investments, or bills due soon?",
+                    ].map((sample) => (
+                      <button
+                        key={sample}
+                        type="button"
+                        onClick={() => void sendQuickPrompt(sample)}
+                        className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-left text-xs text-[var(--text)] transition hover:border-indigo-500/50 hover:bg-[var(--surface-hover)]"
+                      >
+                        <Sparkles className="mr-1.5 inline h-3 w-3 text-indigo-400" />
+                        {sample}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                drawerMessages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={
+                      msg.role === "user"
+                        ? "ml-auto max-w-[85%] rounded-2xl border border-indigo-500/30 bg-indigo-600/20 px-3.5 py-2.5 text-sm text-[var(--text)]"
+                        : msg.isError
+                          ? "mr-auto w-full rounded-2xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300"
+                          : "mr-auto w-full rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3.5 py-2.5 text-sm text-[var(--text)]"
+                    }
+                  >
+                    {msg.role === "user" ? (
+                      <div className="whitespace-pre-wrap leading-relaxed">{msg.content}</div>
+                    ) : msg.content ? (
+                      <AiMarkdown content={msg.content} />
+                    ) : (
+                      <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-400" />
+                        <span>
+                          {drawerToolLabel
+                            ? `Checking ${drawerToolLabel}...`
+                            : "FinPilot AI is thinking..."}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                ))
               )}
+              <div ref={drawerEndRef} />
             </div>
             <form onSubmit={askQuickAi} className="flex gap-2 border-t border-[var(--border)] pt-3">
               <input
@@ -480,9 +650,15 @@ export function AppShell({ children }: { children: ReactNode }) {
                 onChange={(e) => setDrawerPrompt(e.target.value)}
                 placeholder="Ask FinPilot AI..."
                 className="fin-input flex-1 px-3 py-2 text-sm"
+                disabled={drawerLoading}
               />
-              <Button type="submit" disabled={drawerLoading}>
-                {drawerLoading ? "..." : "Send"}
+              <Button type="submit" disabled={drawerLoading || !drawerPrompt.trim()}>
+                {drawerLoading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4" />
+                )}
+                <span>{drawerLoading ? "..." : "Send"}</span>
               </Button>
             </form>
           </div>

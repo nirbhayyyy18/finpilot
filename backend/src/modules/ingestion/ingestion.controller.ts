@@ -8,6 +8,7 @@ import { parseBankStatementCsv } from "./csv-parser.js";
 import { categorizeWithCascade } from "../categorization/categorization.service.js";
 import { ensureDefaultCategoriesForUser } from "../categories/default-categories.service.js";
 import { extractPdfText, parseBankSmsText, parsePdfStatementText, parseUpiStatementText } from "./text-parser.js";
+import { syncBudgetAlertsForDates } from "../budgets/budgets.controller.js";
 
 const parsedRowSchema = z.object({
   occurredAt: z.coerce.date(),
@@ -159,6 +160,7 @@ export async function commitIngestion(req: Request, res: Response): Promise<void
       const baseCounts = new Map<string, number>();
       let llmFallbacksUsed = 0;
       let imported = 0; let duplicates = 0; let autoCategorized = 0; let needsReview = 0;
+      const importedDates: Date[] = [];
       for (const row of rows) {
         const parsed = parsedRowSchema.safeParse(row.parsed);
         if (!parsed.success) { await tx.update(ingestionRows).set({ status: "rejected" }).where(eq(ingestionRows.id, row.id)); continue; }
@@ -186,8 +188,9 @@ export async function commitIngestion(req: Request, res: Response): Promise<void
         const hashInput = occ === 1 ? baseKey : `${baseKey}|#${occ}`;
         const hash = createHash("sha256").update(hashInput).digest("hex");
         const [inserted] = await tx.insert(transactions).values({ userId: req.auth!.id, accountId: effectiveAccountId, occurredAt: parsed.data.occurredAt, amountMinor: BigInt(parsed.data.amountMinor), direction: parsed.data.direction, currency: parsed.data.currency.toUpperCase(), rawDescription: parsed.data.description, merchantName: parsed.data.merchantName ?? null, categoryId, categorySource, categoryConfidence: confidence, needsReview: rowNeedsReview, ingestionId: batch.id, dedupeHash: hash }).onConflictDoNothing().returning({ id: transactions.id });
-        if (inserted) { imported += 1; if (automaticMatch) autoCategorized += 1; if (rowNeedsReview) needsReview += 1; } else { duplicates += 1; await tx.update(ingestionRows).set({ status: "duplicate" }).where(eq(ingestionRows.id, row.id)); }
+        if (inserted) { imported += 1; importedDates.push(parsed.data.occurredAt); if (automaticMatch) autoCategorized += 1; if (rowNeedsReview) needsReview += 1; } else { duplicates += 1; await tx.update(ingestionRows).set({ status: "duplicate" }).where(eq(ingestionRows.id, row.id)); }
       }
+      await syncBudgetAlertsForDates(tx, req.auth!.id, importedDates);
       await tx.update(ingestions).set({ status: "committed", progress: 100, completedAt: new Date() }).where(eq(ingestions.id, id.data));
       return { imported, duplicates, reviewed: rows.length, autoCategorized, needsReview };
     });

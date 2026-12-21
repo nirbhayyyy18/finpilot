@@ -281,6 +281,13 @@
       "when": 1797589000000,
       "tag": "0039_fix_demo_user_fn",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797900000000,
+      "tag": "0040_password_reset_tokens",
+      "breakpoints": true
     }
   ]
 }

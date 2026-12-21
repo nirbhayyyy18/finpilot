@@ -209,7 +209,12 @@ export async function runAgentTool(
       const [cat] = await tx
         .select({ id: categories.id })
         .from(categories)
-        .where(ilike(categories.name, `%${parsed.data.categoryName}%`))
+        .where(
+          and(
+            or(isNull(categories.userId), eq(categories.userId, userId)),
+            ilike(categories.name, `%${parsed.data.categoryName}%`),
+          ),
+        )
         .limit(1);
       if (cat) {
         matchedCatId = cat.id;
@@ -286,7 +291,10 @@ export async function runAgentTool(
     const [profile] = await tx.select({ currency: userProfiles.currency }).from(userProfiles).where(eq(userProfiles.userId, userId)).limit(1);
     const currency = profile?.currency ?? "INR";
     const userBudgets = await tx.select().from(budgets).where(and(eq(budgets.userId, userId), eq(budgets.period, "monthly"), eq(budgets.month, month)));
-    const catList = await tx.select({ id: categories.id, name: categories.name }).from(categories);
+    const catList = await tx
+      .select({ id: categories.id, name: categories.name })
+      .from(categories)
+      .where(or(isNull(categories.userId), eq(categories.userId, userId)));
     const catNames = new Map(catList.map((c) => [c.id, c.name]));
 
     const monthTxns = await tx

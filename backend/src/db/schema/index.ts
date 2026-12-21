@@ -2,6 +2,7 @@ export * from "./enums.js";
 export * from "./columns.js";
 export * from "./users.js";
 export * from "./refresh-tokens.js";
+export * from "./password-reset-tokens.js";
 export * from "./accounts.js";
 export * from "./assets.js";
 export * from "./categories.js";

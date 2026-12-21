@@ -10,6 +10,10 @@ import {
   refresh,
   logout,
 } from "./auth.controller.js";
+import {
+  forgotPassword,
+  resetPassword,
+} from "./password-reset.controller.js";
 
 const authRouter = Router();
 
@@ -28,6 +32,8 @@ const authRateLimiter = rateLimit({
 authRouter.post("/register", authRateLimiter, register);
 authRouter.post("/login", authRateLimiter, login);
 authRouter.post("/demo", authRateLimiter, demoLogin);
+authRouter.post("/forgot-password", authRateLimiter, forgotPassword);
+authRouter.post("/reset-password", authRateLimiter, resetPassword);
 
 // Refresh and logout routes
 authRouter.post("/refresh", refresh);

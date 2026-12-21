@@ -1,6 +1,6 @@
 
 import type { Request, Response } from "express";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull, or } from "drizzle-orm";
 
 import { db } from "../../db/index.js";
 import { withUserContext } from "../../db/with-user-context.js";
@@ -235,7 +235,14 @@ export async function getCategories(
     const data = await withUserContext(userId, async (tx) => {
       await ensureDefaultCategoriesForUser(tx, userId);
 
+      const accessibilityCondition = or(
+        isNull(categories.userId),
+        eq(categories.userId, userId),
+      );
       const conditions = [];
+      if (accessibilityCondition) {
+        conditions.push(accessibilityCondition);
+      }
 
       if (input.kind) {
         conditions.push(eq(categories.kind, input.kind));
@@ -245,17 +252,23 @@ export async function getCategories(
         conditions.push(eq(categories.parentId, input.parentId));
       }
 
-      const query = tx
+      const rows = await tx
         .select()
         .from(categories)
+        .where(and(...conditions))
         .orderBy(asc(categories.name));
 
-      const rows =
-        conditions.length > 0
-          ? await query.where(and(...conditions))
-          : await query;
+      // Deduplicate by (kind, lower(name)) preferring user-owned rows
+      const deduped = new Map<string, (typeof rows)[number]>();
+      for (const row of rows) {
+        const key = `${row.kind}:${row.name.trim().toLowerCase()}`;
+        const existing = deduped.get(key);
+        if (!existing || (existing.userId === null && row.userId === userId)) {
+          deduped.set(key, row);
+        }
+      }
 
-      return rows.map(serializeCategory);
+      return Array.from(deduped.values()).map(serializeCategory);
     });
 
     res.status(200).json({
@@ -296,7 +309,12 @@ export async function getCategoryById(
       const [row] = await tx
         .select()
         .from(categories)
-        .where(eq(categories.id, categoryId))
+        .where(
+        and(
+          eq(categories.id, categoryId),
+          or(isNull(categories.userId), eq(categories.userId, userId)),
+        ),
+      )
         .limit(1);
 
       return row ?? null;
@@ -355,7 +373,12 @@ export async function updateCategory(
       const [existing] = await tx
         .select()
         .from(categories)
-        .where(eq(categories.id, categoryId))
+        .where(
+        and(
+          eq(categories.id, categoryId),
+          or(isNull(categories.userId), eq(categories.userId, userId)),
+        ),
+      )
         .limit(1);
 
       if (!existing) {
@@ -473,7 +496,12 @@ export async function deleteCategory(
       const [existing] = await tx
         .select()
         .from(categories)
-        .where(eq(categories.id, categoryId))
+        .where(
+        and(
+          eq(categories.id, categoryId),
+          or(isNull(categories.userId), eq(categories.userId, userId)),
+        ),
+      )
         .limit(1);
 
       if (!existing) {

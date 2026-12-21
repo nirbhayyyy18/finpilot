@@ -137,50 +137,76 @@ export async function streamSsePost(
   body: unknown,
   handlers: SseEventHandlers,
 ): Promise<void> {
+  const openStream = async (token: string | null) =>
+    fetch(`${API_BASE_URL}${path}`, {
+      method: "POST",
+      credentials: "include",
+      signal: handlers.signal,
+      headers: {
+        "content-type": "application/json",
+        ...getClientHeader(),
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+
   let token = getAccessToken();
   if (!token) token = await refreshAccessToken();
 
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    method: "POST",
-    credentials: "include",
-    signal: handlers.signal,
-    headers: {
-      "content-type": "application/json",
-      ...getClientHeader(),
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify(body),
-  });
+  let res = await openStream(token);
+  if (res.status === 401) {
+    const refreshed = await refreshAccessToken();
+    if (refreshed) {
+      res = await openStream(refreshed);
+    }
+  }
 
   if (!res.ok || !res.body) {
-    throw new ApiError(res.status, "SSE_ERROR", "Unable to start AI stream.");
+    const errPayload = (await res.json().catch(() => null)) as {
+      code?: string;
+      message?: string;
+    } | null;
+    throw new ApiError(
+      res.status,
+      errPayload?.code || "SSE_ERROR",
+      errPayload?.message || "Unable to start AI stream.",
+    );
   }
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
 
+  const flushBlock = (block: string) => {
+    let eventName = "message";
+    const dataLines: string[] = [];
+    for (const line of block.split(/\r?\n/)) {
+      if (line.startsWith("event:")) eventName = line.slice(6).trim();
+      else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+    }
+    const dataRaw = dataLines.join("\n").trim();
+    if (!dataRaw) return;
+    try {
+      handlers.onEvent(eventName, JSON.parse(dataRaw));
+    } catch {
+      handlers.onEvent(eventName, dataRaw);
+    }
+  };
+
   while (true) {
     const { value, done } = await reader.read();
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
 
-    const blocks = buffer.split("\n\n");
+    const blocks = buffer.split(/\r?\n\r?\n/);
     buffer = blocks.pop() ?? "";
 
     for (const block of blocks) {
-      let eventName = "message";
-      let dataRaw = "";
-      for (const line of block.split("\n")) {
-        if (line.startsWith("event:")) eventName = line.slice(6).trim();
-        else if (line.startsWith("data:")) dataRaw += line.slice(5).trim();
-      }
-      if (!dataRaw) continue;
-      try {
-        handlers.onEvent(eventName, JSON.parse(dataRaw));
-      } catch {
-        handlers.onEvent(eventName, dataRaw);
-      }
+      if (block.trim()) flushBlock(block);
     }
+  }
+
+  if (buffer.trim()) {
+    flushBlock(buffer);
   }
 }

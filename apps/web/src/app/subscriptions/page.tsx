@@ -325,10 +325,29 @@ export default function SubscriptionsPage() {
 
         <div className="grid gap-6 lg:grid-cols-2">
           <Card className="space-y-4">
-            <div className="flex items-center gap-2">
-              <CalendarClock className="h-4 w-4 text-indigo-400" />
-              <h2 className="text-base font-semibold">Scheduled Bills &amp; Transfers</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CalendarClock className="h-4 w-4 text-indigo-400" />
+                <h2 className="text-base font-semibold">Scheduled Bills &amp; Investment SIPs</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+                  setSchedName("Monthly Mutual Fund SIP");
+                  setSchedRupees("5000");
+                  setSchedDirection("debit");
+                  setSchedFreq("monthly");
+                  setSchedNextRun(tomorrow);
+                }}
+                className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/20"
+              >
+                + Quick SIP Reminder
+              </button>
             </div>
+            <p className="text-xs text-[var(--text-muted)]">
+              FinPilot sends you an automatic notification <strong>1 day before</strong> scheduled Investments, SIPs, and recurring bills.
+            </p>
             <div className="grid gap-2.5 sm:grid-cols-2">
               <input
                 value={schedName}

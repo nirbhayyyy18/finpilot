@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, Check, Loader2, Send, Sparkles, ThumbsDown, ThumbsUp, Wrench, X } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { AppShell } from "@/components/app-shell";
+import { AiMarkdown } from "@/components/ai-markdown";
 import { Badge, Button, Card } from "@/components/ui/primitives";
 import { apiFetch, streamSsePost } from "@/lib/api";
 import { formatDateShort } from "@/lib/money";
@@ -266,7 +267,11 @@ export default function AssistantPage() {
                       : "mr-auto w-full max-w-[92%] bg-[var(--surface-2)] border border-[var(--border)]"
                   }`}
                 >
-                  <div className="whitespace-pre-wrap leading-relaxed">{m.content}</div>
+                  {m.role === "assistant" ? (
+                    <AiMarkdown content={m.content} />
+                  ) : (
+                    <div className="whitespace-pre-wrap leading-relaxed">{m.content}</div>
+                  )}
                   {m.chartSpec ? <InlineChart spec={m.chartSpec} /> : null}
                   {m.pendingAction ? (
                     <div className="mt-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs space-y-2">
@@ -345,7 +350,7 @@ export default function AssistantPage() {
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   <span>Thinking with live financial tools...</span>
                 </div>
-                {streamText ? <div className="whitespace-pre-wrap leading-relaxed">{streamText}</div> : null}
+                {streamText ? <AiMarkdown content={streamText} /> : null}
                 {streamChart ? <InlineChart spec={streamChart} /> : null}
                 {streamAction ? (
                   <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs space-y-2">

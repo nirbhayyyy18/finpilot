@@ -208,7 +208,12 @@ export async function createTransaction(
               kind: categories.kind,
             })
             .from(categories)
-            .where(inArray(categories.id, categoryIds));
+            .where(
+              and(
+                inArray(categories.id, categoryIds),
+                or(isNull(categories.userId), eq(categories.userId, userId)),
+              ),
+            );
 
           if (accessibleCategories.length !== categoryIds.length) {
             return { error: "CATEGORY_NOT_FOUND" as const };
@@ -430,11 +435,23 @@ export async function getTransactions(
 
         if (query.search) {
           const searchPattern = `%${query.search}%`;
+          const matchingCategoryIds = tx
+            .select({ id: categories.id })
+            .from(categories)
+            .where(ilike(categories.name, searchPattern));
+
+          const matchingSplitTxnIds = tx
+            .select({ transactionId: transactionSplits.transactionId })
+            .from(transactionSplits)
+            .innerJoin(categories, eq(transactionSplits.categoryId, categories.id))
+            .where(ilike(categories.name, searchPattern));
 
           const searchCondition = or(
             ilike(transactions.rawDescription, searchPattern),
             ilike(transactions.merchantName, searchPattern),
             ilike(transactions.notes, searchPattern),
+            inArray(transactions.categoryId, matchingCategoryIds),
+            inArray(transactions.id, matchingSplitTxnIds),
           );
 
           if (searchCondition) {

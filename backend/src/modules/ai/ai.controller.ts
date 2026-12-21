@@ -110,16 +110,26 @@ async function runFinPilotAgent(
   }
 
   let knowledgeContext = "";
-  if (env.AI_EMBEDDING_MODEL) {
+  const needsKnowledgeLookup =
+    /\b(tax|regime|80c|80d|hra|deduction|itr|nps|section|rule|policy|guideline|slab|rebate|capital\s*gain|tds|finpilot|help|how\s+to)\b/i.test(
+      userMessage,
+    );
+  if (env.AI_EMBEDDING_MODEL && needsKnowledgeLookup) {
     try {
-      const embedding = await createEmbedding(maskPiiForLlm(userMessage), "RETRIEVAL_QUERY");
-      if (embedding) {
-        const vectorLiteral = `[${embedding.join(",")}]`;
-        const matches = await withUserContext(userId, async (tx) => {
-          const result = await tx.execute(sql`SELECT title, content FROM public.knowledge_chunks WHERE embedding IS NOT NULL ORDER BY embedding <=> ${vectorLiteral}::vector LIMIT 4`);
-          return result.rows as Array<{ title: string; content: string }>;
-        });
-        knowledgeContext = matches.map((item, index) => `[${index + 1}] ${item.title}: ${item.content}`).join("\n\n");
+      const hasChunks = await withUserContext(userId, async (tx) => {
+        const res = await tx.execute(sql`SELECT 1 FROM public.knowledge_chunks WHERE embedding IS NOT NULL LIMIT 1`);
+        return res.rows.length > 0;
+      });
+      if (hasChunks) {
+        const embedding = await createEmbedding(maskPiiForLlm(userMessage), "RETRIEVAL_QUERY");
+        if (embedding) {
+          const vectorLiteral = `[${embedding.join(",")}]`;
+          const matches = await withUserContext(userId, async (tx) => {
+            const result = await tx.execute(sql`SELECT title, content FROM public.knowledge_chunks WHERE embedding IS NOT NULL ORDER BY embedding <=> ${vectorLiteral}::vector LIMIT 4`);
+            return result.rows as Array<{ title: string; content: string }>;
+          });
+          knowledgeContext = matches.map((item, index) => `[${index + 1}] ${item.title}: ${item.content}`).join("\n\n");
+        }
       }
     } catch {
       // Optional retrieval failure must not block chat.
@@ -127,7 +137,15 @@ async function runFinPilotAgent(
   }
 
   const messages: AiMessage[] = [
-    { role: "system", content: buildSystemPrompt() },
+    {
+      role: "system",
+      content: `${buildSystemPrompt()}
+
+Formatting & speed guidelines:
+- Answer concisely and cleanly using Markdown headings/bullets (- **Item**: ₹Amount) and short readable paragraphs.
+- Convert minor units (paise) to INR (₹) cleanly by dividing by 100 when formatting money.
+- Use the minimum tool calls needed and reply directly once you have the answer.`,
+    },
     ...(knowledgeContext ? [{ role: "system" as const, content: `Reference FinPilot knowledge base:\n${wrapUntrustedData("knowledge", knowledgeContext)}` }] : []),
     { role: "system", content: `Authenticated user snapshot (minor units):\n${wrapUntrustedData("finance_snapshot", prepared.financeContext)}` },
     ...prepared.history.filter((item) => item.role !== "tool").map((item) => ({ role: item.role as "user" | "assistant", content: maskPiiForLlm(item.content) })),

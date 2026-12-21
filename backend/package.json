@@ -11,8 +11,8 @@
     "start": "node dist/server.js",
     "db:deploy": "node scripts/render-migrate.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --import dotenv/config --import ./tests/test-env.mjs --test tests/finance/finance-calculations.test.ts tests/auth/jwt.service.test.ts tests/ai/ai.service.test.ts tests/ai/knowledge.service.test.ts tests/ai/pii-guard.test.ts tests/ingestion/csv-parser.test.ts tests/ingestion/text-parser.test.ts tests/categorization/categorization.service.test.ts tests/finance/tax-calculations.test.ts tests/finance/group-settlement.test.ts tests/finance/recurring-detection.test.ts tests/finance/budget-calculations.test.ts tests/finance/goal-calculations.test.ts tests/finance/analytics-calculations.test.ts tests/finance/forecast-calculations.test.ts tests/finance/anomaly-calculations.test.ts",
-    "test:watch": "node --import tsx --import dotenv/config --import ./tests/test-env.mjs --test --watch tests/finance/finance-calculations.test.ts tests/auth/jwt.service.test.ts tests/ai/ai.service.test.ts tests/ai/knowledge.service.test.ts tests/ai/pii-guard.test.ts tests/ingestion/csv-parser.test.ts tests/ingestion/text-parser.test.ts tests/categorization/categorization.service.test.ts tests/finance/tax-calculations.test.ts tests/finance/group-settlement.test.ts tests/finance/recurring-detection.test.ts tests/finance/budget-calculations.test.ts tests/finance/goal-calculations.test.ts tests/finance/analytics-calculations.test.ts tests/finance/forecast-calculations.test.ts tests/finance/anomaly-calculations.test.ts",
+    "test": "node --import tsx --import dotenv/config --import ./tests/test-env.mjs --test tests/finance/finance-calculations.test.ts tests/auth/jwt.service.test.ts tests/ai/ai.service.test.ts tests/ai/knowledge.service.test.ts tests/ai/pii-guard.test.ts tests/ingestion/csv-parser.test.ts tests/ingestion/text-parser.test.ts tests/categorization/categorization.service.test.ts tests/finance/tax-calculations.test.ts tests/finance/group-settlement.test.ts tests/finance/recurring-detection.test.ts tests/finance/budget-calculations.test.ts tests/finance/goal-calculations.test.ts tests/finance/analytics-calculations.test.ts tests/finance/forecast-calculations.test.ts tests/finance/anomaly-calculations.test.ts tests/notifications/reminder-and-reset.test.ts",
+    "test:watch": "node --import tsx --import dotenv/config --import ./tests/test-env.mjs --test --watch tests/finance/finance-calculations.test.ts tests/auth/jwt.service.test.ts tests/ai/ai.service.test.ts tests/ai/knowledge.service.test.ts tests/ai/pii-guard.test.ts tests/ingestion/csv-parser.test.ts tests/ingestion/text-parser.test.ts tests/categorization/categorization.service.test.ts tests/finance/tax-calculations.test.ts tests/finance/group-settlement.test.ts tests/finance/recurring-detection.test.ts tests/finance/budget-calculations.test.ts tests/finance/goal-calculations.test.ts tests/finance/analytics-calculations.test.ts tests/finance/forecast-calculations.test.ts tests/finance/anomaly-calculations.test.ts tests/notifications/reminder-and-reset.test.ts",
     "test:integration": "node --import tsx --import dotenv/config --import ./tests/test-env.mjs --test tests/auth/refresh-token.repository.test.ts",
     "audit:api": "node scripts/backend-api-audit.mjs"
   },
@@ -20,6 +20,7 @@
     "node": ">=22.0.0"
   },
   "dependencies": {
+    "@types/nodemailer": "^8.0.2",
     "argon2": "^0.45.2",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
@@ -29,6 +30,7 @@
     "express-rate-limit": "^8.7.3",
     "helmet": "^8.3.0",
     "jose": "^6.2.18",
+    "nodemailer": "^10.6.10",
     "pdfjs-dist": "^6.5.438",
     "pg": "^8.23.1",
     "zod": "^4.6.7"

@@ -3,18 +3,35 @@ import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withUserContext } from "../../db/with-user-context.js";
 import { notifications } from "../../db/schema/index.js";
+import { syncUpcomingReminders } from "./reminder.service.js";
 
 export async function listNotifications(req: Request, res: Response): Promise<void> {
   const unreadOnly = req.query.unreadOnly === "true";
   try {
-    const data = await withUserContext(req.auth!.id, (tx) => tx.select().from(notifications).where(unreadOnly ? and(eq(notifications.userId, req.auth!.id), isNull(notifications.readAt)) : eq(notifications.userId, req.auth!.id)).orderBy(desc(notifications.createdAt)).limit(100));
+    const data = await withUserContext(req.auth!.id, async (tx) => {
+      await syncUpcomingReminders(tx, req.auth!.id);
+      return tx
+        .select()
+        .from(notifications)
+        .where(unreadOnly ? and(eq(notifications.userId, req.auth!.id), isNull(notifications.readAt)) : eq(notifications.userId, req.auth!.id))
+        .orderBy(desc(notifications.createdAt))
+        .limit(100);
+    });
     res.json({ success: true, count: data.length, data });
   } catch (error) { console.error(error); res.status(500).json({ success: false, message: "Unable to fetch notifications." }); }
 }
 
 export async function getUnreadCount(req: Request, res: Response): Promise<void> {
-  try { const [row] = await withUserContext(req.auth!.id, (tx) => tx.select({ count: sql<number>`count(*)::int` }).from(notifications).where(and(eq(notifications.userId, req.auth!.id), isNull(notifications.readAt)))); res.json({ success: true, data: { unreadCount: row?.count ?? 0 } }); }
-  catch (error) { console.error(error); res.status(500).json({ success: false, message: "Unable to fetch unread count." }); }
+  try {
+    const [row] = await withUserContext(req.auth!.id, async (tx) => {
+      await syncUpcomingReminders(tx, req.auth!.id);
+      return tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(notifications)
+        .where(and(eq(notifications.userId, req.auth!.id), isNull(notifications.readAt)));
+    });
+    res.json({ success: true, data: { unreadCount: row?.count ?? 0 } });
+  } catch (error) { console.error(error); res.status(500).json({ success: false, message: "Unable to fetch unread count." }); }
 }
 
 export async function markNotificationRead(req: Request, res: Response): Promise<void> {

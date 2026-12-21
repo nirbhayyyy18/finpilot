@@ -316,8 +316,8 @@ export default function TransactionsPage() {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search merchant or description..."
-            className="fin-input w-full sm:w-64 px-3 py-1.5 text-sm"
+            placeholder="Search merchant, description, or category (e.g. Grocery)..."
+            className="fin-input w-full sm:w-72 px-3 py-1.5 text-sm"
           />
         </div>
 
