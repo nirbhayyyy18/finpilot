@@ -1,7 +1,7 @@
 {
   "name": "FinPilot — Personal Finance OS",
   "short_name": "FinPilot",
-  "description": "India-first AI personal finance tracker, budgets, goals, tax optimizer, and assistant.",
+  "description": "AI-native personal finance tracker, budgets, goals, tax optimizer, and assistant.",
   "start_url": "/dashboard",
   "display": "standalone",
   "background_color": "#070b14",

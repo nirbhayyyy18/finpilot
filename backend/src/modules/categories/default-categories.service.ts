@@ -32,7 +32,7 @@ export const DEFAULT_USER_CATEGORIES: Array<{
 ];
 
 /**
- * Ensures the authenticated user has access to a full India-first set of expense/income/transfer categories.
+ * Ensures the authenticated user has access to a complete set of expense/income/transfer categories.
  * Idempotent: skips any category already present as a system category or user category.
  */
 export async function ensureDefaultCategoriesForUser(tx: DbTx, userId: string) {

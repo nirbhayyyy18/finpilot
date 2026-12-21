@@ -4,7 +4,7 @@ import { Providers } from "@/components/providers";
 
 export const metadata: Metadata = {
   title: "FinPilot — AI-Native Personal Finance OS",
-  description: "India-first personal finance copilot: statements, smart categorization, budgets, goals, tax optimizer, and AI assistant.",
+  description: "AI-native personal finance copilot: bank statements, smart categorization, budgets, goals, tax optimizer, and assistant.",
   manifest: "/manifest.webmanifest",
   icons: {
     icon: "/icon.svg",

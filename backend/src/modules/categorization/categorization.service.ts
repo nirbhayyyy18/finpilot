@@ -299,7 +299,7 @@ export function categorizeTransaction(input: {
     };
   }
 
-  // Stage 3: India-first keyword rules mapped to user's category taxonomy
+  // Stage 3: Merchant keyword rules mapped to user's category taxonomy
   return classifyByIndianKeywords({
     merchantName: input.merchantName,
     description: input.description,

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BellRing, CheckCircle2, Download, ExternalLink, Loader2, ShieldCheck, Smartphone } from "lucide-react";
+import { BellRing, CheckCircle2, Download, ShieldCheck, Smartphone, Sparkles } from "lucide-react";
 import { Badge, Button, Card } from "@/components/ui/primitives";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -12,18 +12,15 @@ interface BeforeInstallPromptEvent extends Event {
 
 const GITHUB_RELEASE_API =
   "https://api.github.com/repos/nirbhayyyy18/finpilot/releases/tags/apk-latest";
-const FALLBACK_APK_URL =
+const DIRECT_APK_URL =
   "https://github.com/nirbhayyyy18/finpilot/releases/download/apk-latest/finpilot-android.apk";
-const GITHUB_ACTIONS_URL =
-  "https://github.com/nirbhayyyy18/finpilot/actions/workflows/android-apk.yml";
 
 export default function DownloadPage() {
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [pwaInstalled, setPwaInstalled] = useState(false);
   const [localApkAvailable, setLocalApkAvailable] = useState(false);
   const [releaseApkUrl, setReleaseApkUrl] = useState<string | null>(null);
-  const [releaseApkSizeMb, setReleaseApkSizeMb] = useState<string | null>(null);
-  const [checkingApk, setCheckingApk] = useState(true);
+  const [apkSizeMb, setApkSizeMb] = useState<string | null>(null);
   const [installMsg, setInstallMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -38,7 +35,7 @@ export default function DownloadPage() {
         if (res.ok) setLocalApkAvailable(true);
       })
       .catch(() => {
-        // Not bundled locally
+        // Use release asset URL
       });
 
     fetch(GITHUB_RELEASE_API)
@@ -50,13 +47,12 @@ export default function DownloadPage() {
         const apk = json.assets?.find((a) => a.name.endsWith(".apk"));
         if (apk?.browser_download_url) {
           setReleaseApkUrl(apk.browser_download_url);
-          setReleaseApkSizeMb((apk.size / (1024 * 1024)).toFixed(1));
+          setApkSizeMb((apk.size / (1024 * 1024)).toFixed(1));
         }
       })
       .catch(() => {
-        // Fallback to direct release link
-      })
-      .finally(() => setCheckingApk(false));
+        // Fallback to direct release URL
+      });
 
     return () => window.removeEventListener("beforeinstallprompt", onBeforeInstall);
   }, []);
@@ -64,7 +60,7 @@ export default function DownloadPage() {
   const handleInstallPwa = async () => {
     if (!installPrompt) {
       setInstallMsg(
-        "On Android Chrome, tap the browser menu (⋮) -> Install app / Add to Home screen for an instant standalone app with notifications.",
+        "Tap your browser menu (⋮) in Chrome and select Install App / Add to Home Screen to launch FinPilot full-screen.",
       );
       return;
     }
@@ -73,131 +69,89 @@ export default function DownloadPage() {
     if (choice.outcome === "accepted") {
       setPwaInstalled(true);
       setInstallPrompt(null);
-      setInstallMsg("FinPilot installed as an app on your device!");
+      setInstallMsg("FinPilot has been installed to your home screen!");
     }
   };
 
-  const apkReady = localApkAvailable || Boolean(releaseApkUrl);
-  const apkHref = localApkAvailable ? "/downloads/finpilot.apk" : releaseApkUrl || FALLBACK_APK_URL;
+  const apkHref = localApkAvailable ? "/downloads/finpilot.apk" : releaseApkUrl || DIRECT_APK_URL;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 p-6">
-      <div className="flex items-center justify-between">
-        <Link href="/" className="text-sm font-medium text-indigo-500 dark:text-indigo-400 hover:underline">
-          &larr; Back to FinPilot
-        </Link>
-        <Badge variant="info">Android APK &amp; Mobile PWA</Badge>
-      </div>
+    <div className="min-h-screen fin-grid-bg flex flex-col justify-center px-4 py-10">
+      <div className="mx-auto w-full max-w-3xl space-y-6">
+        <div className="flex items-center justify-between">
+          <Link href="/" className="text-sm font-medium text-indigo-500 dark:text-indigo-400 hover:underline">
+            &larr; Back to FinPilot
+          </Link>
+          <Badge variant="info">Android &amp; Mobile App</Badge>
+        </div>
 
-      <Card className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500/20 to-emerald-500/20 border border-indigo-500/30 text-indigo-500 dark:text-indigo-400">
-              <Smartphone className="h-6 w-6" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight">Get FinPilot on Your Phone</h1>
-              <p className="text-sm text-[var(--text-muted)]">
-                Download the Android APK or install FinPilot directly from Chrome for instant home-screen access.
-              </p>
+        <Card className="space-y-6 p-6 sm:p-8 border-[var(--border-strong)]">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+            <div className="flex items-center gap-4">
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-emerald-500 text-white shadow-lg shadow-indigo-500/25">
+                <Smartphone className="h-7 w-7" />
+              </div>
+              <div>
+                <h1 className="text-2xl font-bold tracking-tight">FinPilot for Mobile</h1>
+                <p className="text-sm text-[var(--text-muted)]">
+                  Download the Android APK directly or install the instant web app on your phone.
+                </p>
+              </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            {checkingApk ? (
-              <Button variant="secondary" disabled>
-                <Loader2 className="h-4 w-4 animate-spin" /> Checking APK...
-              </Button>
-            ) : apkReady ? (
-              <a
-                href={apkHref}
-                className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-4 text-sm font-medium text-white shadow-sm hover:from-emerald-500 hover:to-teal-500"
-              >
-                <Download className="h-4 w-4" /> Download Android APK {releaseApkSizeMb ? `(${releaseApkSizeMb} MB)` : ""}
-              </a>
-            ) : (
-              <a
-                href={GITHUB_ACTIONS_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/15 px-4 text-sm font-medium text-amber-400 hover:bg-amber-500/25"
-              >
-                <ExternalLink className="h-4 w-4" /> APK Building on CI...
-              </a>
-            )}
-            <Button variant="secondary" onClick={() => void handleInstallPwa()}>
+          <div className="flex flex-wrap items-center gap-3">
+            <a
+              href={apkHref}
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-5 text-sm font-semibold text-white shadow-md shadow-emerald-600/20 hover:from-emerald-500 hover:to-teal-500 transition"
+            >
+              <Download className="h-4 w-4" />
+              Download Android APK {apkSizeMb ? `(${apkSizeMb} MB)` : ""}
+            </a>
+            <Button size="lg" variant="secondary" onClick={() => void handleInstallPwa()}>
               <Smartphone className="h-4 w-4" />
               {pwaInstalled ? "Installed" : "Install Web App (PWA)"}
             </Button>
           </div>
-        </div>
 
-        {installMsg ? (
-          <div className="flex items-center gap-2 rounded-xl border border-indigo-500/30 bg-indigo-500/10 p-3 text-xs text-indigo-600 dark:text-indigo-200">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500 dark:text-emerald-400" />
-            <span>{installMsg}</span>
-          </div>
-        ) : null}
+          {installMsg ? (
+            <div className="flex items-center gap-2 rounded-xl border border-indigo-500/30 bg-indigo-500/10 p-3 text-xs text-indigo-600 dark:text-indigo-200">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500 dark:text-emerald-400" />
+              <span>{installMsg}</span>
+            </div>
+          ) : null}
 
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 font-semibold">
-                <Download className="h-4 w-4 text-emerald-500 dark:text-emerald-400" />
-                <span>Android APK (Capacitor)</span>
+          <div className="grid gap-3 sm:grid-cols-3 pt-2">
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3.5 text-xs space-y-1">
+              <div className="flex items-center gap-1.5 font-semibold text-indigo-500 dark:text-indigo-400">
+                <Sparkles className="h-3.5 w-3.5" /> Full Sync
               </div>
-              <Badge variant={apkReady ? "income" : "warning"}>
-                {checkingApk ? "Checking..." : apkReady ? "APK Ready" : "Building on CI"}
-              </Badge>
+              <p className="text-[var(--text-muted)]">Same account, statements, budgets, and AI Copilot across web and phone.</p>
             </div>
-            <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-              {apkReady
-                ? "Tap Download Android APK above to download finpilot-android.apk directly onto your phone (enable Install unknown apps if prompted by Android)."
-                : "GitHub Actions is compiling finpilot-android.apk. Reload in a couple of minutes or tap Install Web App (PWA) right now."}
-            </p>
-            <a
-              href={GITHUB_ACTIONS_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-500 dark:text-indigo-400 hover:underline"
-            >
-              View APK build status on GitHub Actions <ExternalLink className="h-3 w-3" />
-            </a>
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3.5 text-xs space-y-1">
+              <div className="flex items-center gap-1.5 font-semibold text-emerald-500 dark:text-emerald-400">
+                <BellRing className="h-3.5 w-3.5" /> Phone Alerts
+              </div>
+              <p className="text-[var(--text-muted)]">Receive budget limits, bills, and anomaly alerts in your phone notification tray.</p>
+            </div>
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3.5 text-xs space-y-1">
+              <div className="flex items-center gap-1.5 font-semibold text-sky-500 dark:text-sky-400">
+                <ShieldCheck className="h-3.5 w-3.5" /> HTTPS Encrypted
+              </div>
+              <p className="text-[var(--text-muted)]">One-tap ₹ balance masking and rotated session security built in.</p>
+            </div>
           </div>
 
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-4 space-y-3">
-            <div className="flex items-center gap-2 font-semibold">
-              <BellRing className="h-4 w-4 text-indigo-500 dark:text-indigo-400" />
-              <span>Phone Notifications &amp; Privacy</span>
-            </div>
-            <ul className="space-y-2 text-xs text-[var(--text-muted)] list-disc pl-4 leading-relaxed">
-              <li>Enable phone alerts inside <strong>Notifications</strong> to receive budget, anomaly, and bill alerts in your Android notification tray.</li>
-              <li>Privacy masking hides <span className="font-semibold text-[var(--text)]">₹</span> balances across all screens in one tap.</li>
-              <li>Install as a PWA anytime via Chrome menu (&vellip; &rarr; Install app) for native-like speed without sideloading.</li>
-            </ul>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <div className="flex flex-wrap gap-3">
-            <Link
-              href="/dashboard"
-              className="inline-flex h-10 items-center justify-center rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 text-sm font-medium text-white shadow-sm hover:from-indigo-500 hover:to-violet-500"
-            >
-              Open Web Dashboard
+          <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-[var(--border)]">
+            <Link href="/dashboard">
+              <Button>Open Web Dashboard</Button>
             </Link>
-            <Link
-              href="/notifications"
-              className="inline-flex h-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-4 text-sm font-medium hover:bg-[var(--surface-hover)]"
-            >
-              Notification Settings
+            <Link href="/notifications">
+              <Button variant="ghost">Notification Settings</Button>
             </Link>
           </div>
-          <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-500 dark:text-emerald-400" /> HTTPS/TLS encrypted
-          </span>
-        </div>
-      </Card>
+        </Card>
+      </div>
     </div>
   );
 }

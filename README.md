@@ -1,8 +1,8 @@
 # FinPilot
 
-**Your India-First, AI-Native Personal Finance OS**
+**AI-Native Personal Finance OS**
 
-FinPilot is a full-stack personal finance management platform built for Indian bank statements (PDF/CSV/SMS/UPI), credit card cycles, Old vs New tax regime planning, shared expenses, and conversational AI insights.
+FinPilot is a full-stack personal finance management platform built for bank statements (PDF/CSV/SMS/UPI), credit card cycles, Old vs New tax regime planning, shared expenses, and conversational AI insights.
 
 ## Stack
 

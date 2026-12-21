@@ -92,6 +92,22 @@ body {
   color: transparent;
 }
 
+.fin-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
+  background-size: 38px 38px;
+}
+
+@keyframes finFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+.fin-float {
+  animation: finFloat 6s ease-in-out infinite;
+}
+
 /* Recharts tooltip contrast safety */
 .recharts-default-tooltip {
   background-color: var(--surface-solid) !important;

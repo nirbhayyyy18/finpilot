@@ -30,7 +30,6 @@ jobs:
         with:
           distribution: "temurin"
           java-version: "21"
-      - uses: android-actions/setup-android@v3
       - name: Install dependencies and Capacitor 7 plugins
         working-directory: apps/web
         run: |
@@ -57,6 +56,6 @@ jobs:
         with:
           tag_name: apk-latest
           name: FinPilot Android APK (Latest)
-          body: Automated FinPilot Capacitor Android debug APK connected to Render API.
+          body: FinPilot Android APK connected to production Render API.
           files: finpilot-android.apk
           make_latest: true
