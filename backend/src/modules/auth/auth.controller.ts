@@ -153,6 +153,7 @@ export async function register(
           role: user.role,
         },
         accessToken,
+        ...(req.get("x-client") === "mobile" ? { refreshToken: refreshToken.token } : {}),
       },
     });
   } catch (error) {
@@ -422,7 +423,9 @@ export async function logout(
   req: Request,
   res: Response,
 ): Promise<void> {
-  const refreshToken = req.cookies?.[REFRESH_COOKIE_NAME];
+  const cookieToken = req.cookies?.[REFRESH_COOKIE_NAME];
+  const bodyToken = typeof req.body?.refreshToken === "string" ? req.body.refreshToken : undefined;
+  const refreshToken = typeof cookieToken === "string" && cookieToken ? cookieToken : bodyToken;
 
   try {
     if (typeof refreshToken === "string" && refreshToken) {

@@ -30,11 +30,11 @@ jobs:
         with:
           distribution: "temurin"
           java-version: "21"
-      - name: Install dependencies and Capacitor 7 plugins
+      - name: Install dependencies and Capacitor 7 Android platform
         working-directory: apps/web
         run: |
           npm ci
-          npm install --no-save @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7 @capacitor/local-notifications@^7 @capacitor/push-notifications@^7
+          npm install --no-save @capacitor/cli@^7 @capacitor/android@^7 @capacitor/push-notifications@^7
       - name: Build static web bundle for Capacitor
         working-directory: apps/web
         env:
@@ -44,6 +44,9 @@ jobs:
         working-directory: apps/web
         run: |
           if [ ! -d "android" ]; then npx cap add android; fi
+          if ! grep -q "POST_NOTIFICATIONS" android/app/src/main/AndroidManifest.xml; then
+            sed -i 's|<application|<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application|' android/app/src/main/AndroidManifest.xml
+          fi
           npx cap sync android
           cd android && chmod +x gradlew && ./gradlew assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/finpilot-android.apk"

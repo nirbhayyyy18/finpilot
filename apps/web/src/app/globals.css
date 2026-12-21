@@ -108,6 +108,14 @@ body {
   animation: finFloat 6s ease-in-out infinite;
 }
 
+.safe-pt {
+  padding-top: env(safe-area-inset-top);
+}
+
+.safe-pb {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
 /* Recharts tooltip contrast safety */
 .recharts-default-tooltip {
   background-color: var(--surface-solid) !important;

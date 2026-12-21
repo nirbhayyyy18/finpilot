@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -21,10 +21,11 @@ import {
   TrendingUp,
   Upload,
 } from "lucide-react";
-import { apiFetch } from "@/lib/api";
-import { setAuthSession, type AuthUser } from "@/lib/auth";
+import { apiFetch, refreshAccessToken } from "@/lib/api";
+import { getAccessToken, setAuthSession, type AuthUser } from "@/lib/auth";
 import { Button, Card } from "@/components/ui/primitives";
 import { useUiStore } from "@/stores/ui-store";
+import { isNativeCapacitor } from "@/mobile/platform";
 
 type PreviewTab = "overview" | "activity" | "ai";
 
@@ -50,6 +51,28 @@ export default function LandingPage() {
   const [error, setError] = useState<string | null>(null);
   const [previewTab, setPreviewTab] = useState<PreviewTab>("overview");
   const [promptIdx, setPromptIdx] = useState(0);
+  const [isNativeApp, setIsNativeApp] = useState(false);
+  const [checkingNativeSession, setCheckingNativeSession] = useState(true);
+
+  useEffect(() => {
+    const native = isNativeCapacitor();
+    setIsNativeApp(native);
+    if (!native) {
+      setCheckingNativeSession(false);
+      return;
+    }
+    let active = true;
+    (async () => {
+      if (getAccessToken() || (await refreshAccessToken())) {
+        if (active) router.replace("/dashboard");
+        return;
+      }
+      if (active) setCheckingNativeSession(false);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [router]);
 
   const handleTryDemo = async () => {
     setDemoLoading(true);
@@ -68,6 +91,64 @@ export default function LandingPage() {
   };
 
   const activeAi = AI_PROMPTS[promptIdx] ?? AI_PROMPTS[0]!;
+
+  if (isNativeApp) {
+    return (
+      <div className="min-h-screen safe-pt safe-pb flex flex-col justify-between bg-[var(--bg)] fin-grid-bg px-6 py-10 text-[var(--text)]">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5 font-bold tracking-tight">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-emerald-500 text-white shadow-md shadow-indigo-500/30">
+              <Compass className="h-4.5 w-4.5" />
+            </span>
+            <span className="fin-gradient-text text-xl">FinPilot</span>
+          </div>
+          <Button variant="ghost" size="sm" onClick={toggleTheme} aria-label="Toggle theme">
+            {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </Button>
+        </div>
+
+        <div className="mx-auto w-full max-w-sm space-y-6 text-center">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-gradient-to-br from-indigo-500 via-violet-500 to-emerald-500 text-white shadow-xl shadow-indigo-500/30">
+            <Compass className="h-8 w-8" />
+          </div>
+          <div className="space-y-2">
+            <h1 className="text-3xl font-extrabold tracking-tight">
+              Welcome to <span className="fin-gradient-text">FinPilot</span>
+            </h1>
+            <p className="text-sm text-[var(--text-muted)]">
+              Track statements, subscriptions, investments, budgets, and AI insights right from your phone.
+            </p>
+          </div>
+
+          {checkingNativeSession ? (
+            <div className="py-6 text-sm text-[var(--text-muted)]">Checking saved session...</div>
+          ) : (
+            <div className="space-y-3 pt-2">
+              <Link href="/login" className="block">
+                <Button size="lg" className="w-full shadow-lg shadow-indigo-500/25">
+                  Sign in to Account <ArrowRight className="h-4 w-4" />
+                </Button>
+              </Link>
+              <Link href="/signup" className="block">
+                <Button variant="secondary" size="lg" className="w-full">
+                  Create Free Account
+                </Button>
+              </Link>
+              <Button variant="ghost" size="lg" className="w-full border border-[var(--border)]" onClick={handleTryDemo} disabled={demoLoading}>
+                <Sparkles className="h-4 w-4 text-indigo-400" />
+                {demoLoading ? "Starting Demo..." : "Try Instant Demo"}
+              </Button>
+              {error ? <p className="text-xs text-rose-500 pt-1">{error}</p> : null}
+            </div>
+          )}
+        </div>
+
+        <div className="text-center text-[11px] text-[var(--text-muted)]">
+          Encrypted Sync • Privacy Mode Ready
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="relative min-h-screen flex flex-col overflow-x-hidden text-[var(--text)] fin-grid-bg">

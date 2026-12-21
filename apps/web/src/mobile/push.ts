@@ -1,31 +1,15 @@
+import { LocalNotifications } from "@capacitor/local-notifications";
+import { isNativeCapacitor } from "./platform";
+
 /**
  * Device & push notification helpers for both Capacitor Android APKs and Mobile/Desktop Web PWAs.
- * Note: Chrome on Android requires ServiceWorkerRegistration.showNotification() rather than `new Notification()`.
+ * Chrome on Android requires ServiceWorkerRegistration.showNotification() rather than `new Notification()`.
  */
 
 export type DeviceNotifPermission = "granted" | "denied" | "default" | "unsupported";
 
 const STORAGE_KEY = "finpilot_device_notifs";
-
-interface CapacitorNotificationPlugins {
-  LocalNotifications?: {
-    checkPermissions?: () => Promise<{ display: string }>;
-    requestPermissions?: () => Promise<{ display: string }>;
-    schedule?: (opts: {
-      notifications: Array<{ id: number; title: string; body: string; schedule?: { at: Date } }>;
-    }) => Promise<void>;
-  };
-  PushNotifications?: {
-    requestPermissions?: () => Promise<{ receive: string }>;
-    register?: () => Promise<void>;
-    addListener?: (event: string, cb: (payload: { value?: string }) => void) => void;
-  };
-}
-
-function getCapacitorPlugins(): CapacitorNotificationPlugins | undefined {
-  if (typeof window === "undefined") return undefined;
-  return (window as unknown as { Capacitor?: { Plugins?: CapacitorNotificationPlugins } }).Capacitor?.Plugins;
-}
+const ANDROID_CHANNEL_ID = "finpilot-alerts";
 
 async function getServiceWorkerRegistration(): Promise<ServiceWorkerRegistration | null> {
   if (typeof window === "undefined" || !("serviceWorker" in navigator)) return null;
@@ -45,7 +29,23 @@ export function isDeviceNotificationOptedIn(): boolean {
 
 export function getDeviceNotificationPermission(): DeviceNotifPermission {
   if (typeof window === "undefined") return "unsupported";
-  if (getCapacitorPlugins()?.LocalNotifications) return "default";
+  if (isNativeCapacitor()) return isDeviceNotificationOptedIn() ? "granted" : "default";
+  if (!("Notification" in window)) return "unsupported";
+  return Notification.permission;
+}
+
+export async function getDeviceNotificationPermissionAsync(): Promise<DeviceNotifPermission> {
+  if (typeof window === "undefined") return "unsupported";
+  if (isNativeCapacitor()) {
+    try {
+      const status = await LocalNotifications.checkPermissions();
+      if (status.display === "granted") return "granted";
+      if (status.display === "denied") return "denied";
+      return "default";
+    } catch {
+      return "default";
+    }
+  }
   if (!("Notification" in window)) return "unsupported";
   return Notification.permission;
 }
@@ -53,12 +53,28 @@ export function getDeviceNotificationPermission(): DeviceNotifPermission {
 export async function requestDeviceNotificationPermission(): Promise<DeviceNotifPermission> {
   if (typeof window === "undefined") return "unsupported";
 
-  const plugins = getCapacitorPlugins();
-  if (plugins?.LocalNotifications?.requestPermissions) {
-    const res = await plugins.LocalNotifications.requestPermissions();
-    const granted = res.display === "granted";
-    if (granted) window.localStorage.setItem(STORAGE_KEY, "1");
-    return granted ? "granted" : "denied";
+  if (isNativeCapacitor()) {
+    try {
+      const res = await LocalNotifications.requestPermissions();
+      const granted = res.display === "granted";
+      if (granted) {
+        window.localStorage.setItem(STORAGE_KEY, "1");
+        try {
+          await LocalNotifications.createChannel({
+            id: ANDROID_CHANNEL_ID,
+            name: "FinPilot Alerts",
+            description: "Budget limits, recurring bills, and spending anomalies",
+            importance: 5,
+            visibility: 1,
+          });
+        } catch {
+          // Ignore if channel already exists
+        }
+      }
+      return granted ? "granted" : "denied";
+    } catch {
+      return "denied";
+    }
   }
 
   if (!("Notification" in window)) return "unsupported";
@@ -73,21 +89,32 @@ export async function requestDeviceNotificationPermission(): Promise<DeviceNotif
 export async function dispatchDeviceNotification(title: string, body: string): Promise<boolean> {
   if (typeof window === "undefined") return false;
 
-  const plugins = getCapacitorPlugins();
-  if (plugins?.LocalNotifications?.schedule) {
+  if (isNativeCapacitor()) {
     try {
-      await plugins.LocalNotifications.schedule({
+      try {
+        await LocalNotifications.createChannel({
+          id: ANDROID_CHANNEL_ID,
+          name: "FinPilot Alerts",
+          importance: 5,
+          visibility: 1,
+        });
+      } catch {
+        // Ignore if channel already exists
+      }
+      await LocalNotifications.schedule({
         notifications: [
           {
-            id: Math.floor(Date.now() % 2_000_000_000),
+            id: Math.floor(1 + (Date.now() % 2_000_000_000)),
             title,
             body,
+            channelId: ANDROID_CHANNEL_ID,
+            schedule: { at: new Date(Date.now() + 250) },
           },
         ],
       });
       return true;
     } catch {
-      // Fall back to Service Worker / Web Notification
+      return false;
     }
   }
 
@@ -104,7 +131,7 @@ export async function dispatchDeviceNotification(title: string, body: string): P
         });
         return true;
       } catch {
-        // Fall back to window Notification on desktop if SW showNotification failed
+        // Fall back to window Notification on desktop
       }
     }
 
@@ -120,7 +147,20 @@ export async function dispatchDeviceNotification(title: string, body: string): P
 }
 
 export async function registerPushNotifications(onToken: (token: string) => void): Promise<void> {
-  const push = getCapacitorPlugins()?.PushNotifications;
+  if (typeof window === "undefined" || !isNativeCapacitor()) return;
+  const plugins = (window as unknown as {
+    Capacitor?: {
+      Plugins?: {
+        PushNotifications?: {
+          requestPermissions?: () => Promise<{ receive: string }>;
+          register?: () => Promise<void>;
+          addListener?: (event: string, cb: (payload: { value?: string }) => void) => void;
+        };
+      };
+    };
+  }).Capacitor?.Plugins;
+
+  const push = plugins?.PushNotifications;
   if (!push?.requestPermissions || !push.register) return;
 
   const perm = await push.requestPermissions();

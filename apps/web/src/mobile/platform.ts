@@ -1,7 +1,12 @@
+import { Capacitor } from "@capacitor/core";
+
 export function isNativeCapacitor(): boolean {
   if (typeof window === "undefined") return false;
-  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
-  return Boolean(cap?.isNativePlatform?.());
+  try {
+    return Capacitor.isNativePlatform();
+  } catch {
+    return false;
+  }
 }
 
 export function getClientHeader(): Record<string, string> {

@@ -1,4 +1,6 @@
 import { clearAuthSession, getAccessToken, setAuthSession } from "./auth";
+import { getClientHeader, isNativeCapacitor } from "@/mobile/platform";
+import { clearMobileRefreshToken, getMobileRefreshToken, saveMobileRefreshToken } from "@/mobile/secureStorage";
 
 export const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:5000"
@@ -22,18 +24,33 @@ export async function refreshAccessToken(): Promise<string | null> {
   if (refreshPromise) return refreshPromise;
   refreshPromise = (async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "content-type": "application/json" },
-      });
-      if (!res.ok) {
+      const mobile = isNativeCapacitor();
+      const storedRefresh = mobile ? await getMobileRefreshToken() : null;
+      if (mobile && !storedRefresh) {
         clearAuthSession();
         return null;
       }
-      const json = (await res.json()) as { data?: { accessToken?: string } };
+
+      const res = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "content-type": "application/json",
+          ...getClientHeader(),
+        },
+        ...(storedRefresh ? { body: JSON.stringify({ refreshToken: storedRefresh }) } : {}),
+      });
+      if (!res.ok) {
+        clearAuthSession();
+        await clearMobileRefreshToken();
+        return null;
+      }
+      const json = (await res.json()) as { data?: { accessToken?: string; refreshToken?: string } };
       const nextToken = json.data?.accessToken ?? null;
       if (nextToken) setAuthSession(nextToken);
+      if (mobile && json.data?.refreshToken) {
+        await saveMobileRefreshToken(json.data.refreshToken);
+      }
       return nextToken;
     } catch {
       return null;
@@ -50,6 +67,9 @@ export async function apiFetch<T = unknown>(
 ): Promise<T> {
   const execute = async (token: string | null) => {
     const headers = new Headers(options.headers || {});
+    for (const [k, v] of Object.entries(getClientHeader())) {
+      if (!headers.has(k)) headers.set(k, v);
+    }
     if (options.body !== undefined && !(options.body instanceof FormData) && !(options.body instanceof ArrayBuffer) && !(options.body instanceof Uint8Array) && !headers.has("content-type")) {
       headers.set("content-type", "application/json");
     }
@@ -88,7 +108,7 @@ export async function apiFetch<T = unknown>(
     success?: boolean;
     code?: string;
     message?: string;
-    data?: T;
+    data?: T & { refreshToken?: string };
   } | null;
 
   if (!response.ok) {
@@ -98,6 +118,10 @@ export async function apiFetch<T = unknown>(
       payload?.message || `Request failed with status ${response.status}`,
       payload,
     );
+  }
+
+  if (isNativeCapacitor() && payload?.data && typeof payload.data === "object" && "refreshToken" in payload.data && typeof payload.data.refreshToken === "string") {
+    await saveMobileRefreshToken(payload.data.refreshToken);
   }
 
   return payload as T;
@@ -122,6 +146,7 @@ export async function streamSsePost(
     signal: handlers.signal,
     headers: {
       "content-type": "application/json",
+      ...getClientHeader(),
       ...(token ? { authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify(body),

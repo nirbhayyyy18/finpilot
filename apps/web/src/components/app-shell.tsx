@@ -34,6 +34,8 @@ import {
 import { apiFetch, refreshAccessToken, streamSsePost } from "@/lib/api";
 import { clearAuthSession, getAccessToken, getAuthUser } from "@/lib/auth";
 import { formatMinor } from "@/lib/money";
+import { isNativeCapacitor } from "@/mobile/platform";
+import { clearMobileRefreshToken, getMobileRefreshToken } from "@/mobile/secureStorage";
 import { useUiStore } from "@/stores/ui-store";
 import { Button } from "@/components/ui/primitives";
 
@@ -132,11 +134,16 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const handleLogout = async () => {
     try {
-      await apiFetch("/api/auth/logout", { method: "POST" });
+      const mobileRefresh = isNativeCapacitor() ? await getMobileRefreshToken() : null;
+      await apiFetch("/api/auth/logout", {
+        method: "POST",
+        ...(mobileRefresh ? { body: JSON.stringify({ refreshToken: mobileRefresh }) } : {}),
+      });
     } catch {
       // ignore
     }
     clearAuthSession();
+    await clearMobileRefreshToken();
     router.push("/");
   };
 
@@ -243,7 +250,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Main Column */}
       <div className="flex flex-1 flex-col min-w-0">
         {/* Top Bar */}
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-[var(--border)] bg-[var(--surface-solid)]/95 px-4 backdrop-blur-xl">
+        <header className="sticky top-0 z-20 safe-pt border-b border-[var(--border)] bg-[var(--surface-solid)]/95 px-4 backdrop-blur-xl">
+          <div className="flex h-14 items-center justify-between">
           <div className="flex items-center gap-2">
             <button
               onClick={() => setMobileMenuOpen(true)}
@@ -285,13 +293,15 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span className="hidden sm:inline">Ask AI (⌘J)</span>
             </Button>
           </div>
+          </div>
         </header>
 
-        <main className="flex-1 p-4 pb-20 md:p-6 md:pb-6">{children}</main>
+        <main className="flex-1 p-4 pb-24 md:p-6 md:pb-6">{children}</main>
       </div>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 z-20 flex h-14 items-center justify-around border-t border-[var(--border)] bg-[var(--surface-solid)]/95 backdrop-blur-xl md:hidden">
+      <nav className="fixed bottom-0 left-0 right-0 z-20 safe-pb border-t border-[var(--border)] bg-[var(--surface-solid)]/95 backdrop-blur-xl md:hidden">
+        <div className="flex h-14 items-center justify-around">
         {[
           { href: "/dashboard", label: "Home", icon: LayoutDashboard },
           { href: "/transactions", label: "Txns", icon: ArrowLeftRight },
@@ -314,12 +324,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Link>
           );
         })}
+        </div>
       </nav>
 
       {/* Mobile Drawer */}
       {mobileMenuOpen ? (
         <div className="fixed inset-0 z-50 flex md:hidden">
-          <div className="relative z-10 w-68 bg-[var(--surface-solid)] p-4 border-r border-[var(--border)] overflow-y-auto shadow-2xl">
+          <div className="relative z-10 w-68 safe-pt bg-[var(--surface-solid)] p-4 border-r border-[var(--border)] overflow-y-auto shadow-2xl">
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2 font-bold">
                 <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-emerald-500 text-white">

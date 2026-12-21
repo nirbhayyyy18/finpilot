@@ -10,6 +10,7 @@ import { formatDateShort } from "@/lib/money";
 import {
   dispatchDeviceNotification,
   getDeviceNotificationPermission,
+  getDeviceNotificationPermissionAsync,
   isDeviceNotificationOptedIn,
   requestDeviceNotificationPermission,
   type DeviceNotifPermission,
@@ -35,6 +36,7 @@ export default function NotificationsPage() {
   useEffect(() => {
     setDevicePerm(getDeviceNotificationPermission());
     setOptedIn(isDeviceNotificationOptedIn());
+    void getDeviceNotificationPermissionAsync().then((perm) => setDevicePerm(perm));
   }, []);
 
   const notifQ = useQuery({
