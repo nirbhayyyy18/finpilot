@@ -288,6 +288,13 @@
       "when": 1797900000000,
       "tag": "0040_password_reset_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797910000000,
+      "tag": "0041_fix_password_reset_functions",
+      "breakpoints": true
     }
   ]
 }
