@@ -39,6 +39,7 @@ import { AiMarkdown } from "@/components/ai-markdown";
 import { clearAuthSession, getAccessToken, getAuthUser } from "@/lib/auth";
 import { formatMinor } from "@/lib/money";
 import { isNativeCapacitor } from "@/mobile/platform";
+import { dispatchDeviceNotification, isDeviceNotificationOptedIn } from "@/mobile/push";
 import { clearMobileRefreshToken, getMobileRefreshToken } from "@/mobile/secureStorage";
 import { useUiStore } from "@/stores/ui-store";
 import { Button } from "@/components/ui/primitives";
@@ -125,7 +126,39 @@ export function AppShell({ children }: { children: ReactNode }) {
     queryKey: ["notifications", "unread-count"],
     queryFn: () => apiFetch<{ data: { unreadCount: number } }>("/api/notifications/unread-count"),
     enabled: authReady,
+    refetchInterval: 60_000,
   });
+
+  useEffect(() => {
+    if (!authReady || !unreadQuery.data?.data?.unreadCount) return;
+    if (!isDeviceNotificationOptedIn()) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await apiFetch<{
+          data: Array<{ id: string; title: string; body: string }>;
+        }>("/api/notifications?unreadOnly=true");
+        if (cancelled || !res.data?.length) return;
+        const seenRaw = window.localStorage.getItem("finpilot_pushed_notif_ids");
+        const seen = new Set<string>(seenRaw ? (JSON.parse(seenRaw) as string[]) : []);
+        const fresh = res.data.filter((n) => !seen.has(n.id));
+        if (fresh.length === 0) return;
+        for (const n of fresh.slice(0, 3)) {
+          await dispatchDeviceNotification(n.title, n.body);
+          seen.add(n.id);
+        }
+        window.localStorage.setItem(
+          "finpilot_pushed_notif_ids",
+          JSON.stringify(Array.from(seen).slice(-100)),
+        );
+      } catch {
+        // Ignore background notification sync errors
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, unreadQuery.data?.data?.unreadCount]);
 
   const searchResults = useQuery({
     queryKey: ["global-search", searchQuery],

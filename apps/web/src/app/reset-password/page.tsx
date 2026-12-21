@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowLeft, CheckCircle2, KeyRound } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Eye, EyeOff, KeyRound } from "lucide-react";
 import { Button, Card } from "@/components/ui/primitives";
 import { apiFetch } from "@/lib/api";
 
@@ -10,6 +10,8 @@ export default function ResetPasswordPage() {
   const [token, setToken] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [doneMsg, setDoneMsg] = useState<string | null>(null);
@@ -26,7 +28,7 @@ export default function ResetPasswordPage() {
     setErrorMsg(null);
 
     if (!token.trim()) {
-      setErrorMsg("Reset token is missing. Please open the link from your email again.");
+      setErrorMsg("Reset token is missing. Please use Forgot Password again.");
       return;
     }
     if (password.length < 12) {
@@ -104,7 +106,7 @@ export default function ResetPasswordPage() {
                   required
                   value={token}
                   onChange={(e) => setToken(e.target.value)}
-                  placeholder="Paste reset token from your email"
+                  placeholder="Paste reset token"
                   className="fin-input w-full px-3 py-2 text-sm"
                 />
               </div>
@@ -112,30 +114,50 @@ export default function ResetPasswordPage() {
 
             <div>
               <label className="mb-1 block text-xs font-medium">New Password</label>
-              <input
-                type="password"
-                required
-                minLength={12}
-                autoComplete="new-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimum 12 characters"
-                className="fin-input w-full px-3 py-2 text-sm"
-              />
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  required
+                  minLength={12}
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Minimum 12 characters"
+                  className="fin-input w-full px-3 py-2 pr-10 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text)]"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
             </div>
 
             <div>
               <label className="mb-1 block text-xs font-medium">Confirm New Password</label>
-              <input
-                type="password"
-                required
-                minLength={12}
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Re-enter your new password"
-                className="fin-input w-full px-3 py-2 text-sm"
-              />
+              <div className="relative">
+                <input
+                  type={showConfirm ? "text" : "password"}
+                  required
+                  minLength={12}
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter your new password"
+                  className="fin-input w-full px-3 py-2 pr-10 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirm((v) => !v)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text)]"
+                  aria-label={showConfirm ? "Hide password" : "Show password"}
+                >
+                  {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
             </div>
 
             <Button type="submit" className="w-full" disabled={loading}>
@@ -149,7 +171,7 @@ export default function ResetPasswordPage() {
             <ArrowLeft className="h-3.5 w-3.5" /> Back to Sign In
           </Link>
           <Link href="/forgot-password" className="text-indigo-400 hover:underline">
-            Request new link
+            Reset via email
           </Link>
         </div>
       </Card>

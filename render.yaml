@@ -29,8 +29,6 @@ services:
           type: web
           name: finpilot-web
           envVarKey: RENDER_EXTERNAL_HOSTNAME
-      - key: FRONTEND_URL
-        value: http://localhost:3000
       - key: AI_API_KEY
         sync: false
       - key: AI_BASE_URL

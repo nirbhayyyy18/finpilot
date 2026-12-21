@@ -7,32 +7,11 @@ import {
   forgotPasswordSchema,
   resetPasswordSchema,
 } from "./auth.validation.js";
-import {
-  buildPasswordResetUrl,
-  isMailerConfigured,
-  sendPasswordResetEmail,
-} from "./mailer.service.js";
 
 const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
 
 function hashResetToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
-}
-
-function normalizeOriginHeader(req: Request): string | undefined {
-  const origin = req.headers.origin;
-  if (typeof origin === "string" && origin.trim()) {
-    return origin.trim();
-  }
-  const forwardedHost = req.headers["x-forwarded-host"];
-  if (typeof forwardedHost === "string" && forwardedHost.trim()) {
-    const proto =
-      typeof req.headers["x-forwarded-proto"] === "string"
-        ? req.headers["x-forwarded-proto"].split(",")[0]?.trim() || "https"
-        : "https";
-    return `${proto}://${forwardedHost.split(",")[0]!.trim()}`;
-  }
-  return undefined;
 }
 
 export async function forgotPassword(req: Request, res: Response): Promise<void> {
@@ -41,17 +20,6 @@ export async function forgotPassword(req: Request, res: Response): Promise<void>
     res.status(400).json({
       success: false,
       message: parsed.error.issues[0]?.message || "Enter a valid email address.",
-    });
-    return;
-  }
-
-  const emailConfigured = isMailerConfigured();
-  if (!emailConfigured && process.env.NODE_ENV === "production") {
-    res.status(503).json({
-      success: false,
-      code: "EMAIL_NOT_CONFIGURED",
-      message:
-        "Password reset emails are not configured yet on the server. Add SMTP_USER / SMTP_PASS or RESEND_API_KEY in Render environment variables.",
     });
     return;
   }
@@ -76,45 +44,21 @@ export async function forgotPassword(req: Request, res: Response): Promise<void>
 
     const row = result.rows[0];
     if (!row) {
-      res.status(200).json({
-        success: true,
-        message:
-          "If an account exists for that email address, a password reset link has been sent.",
-      });
-      return;
-    }
-
-    const resetUrl = buildPasswordResetUrl(normalizeOriginHeader(req), rawToken);
-
-    if (!emailConfigured) {
-      // Development-only preview when no SMTP/Resend key is set locally
-      res.status(200).json({
-        success: true,
-        message: "Password reset link generated (development preview — email transport not configured).",
-        data: { previewResetUrl: resetUrl },
-      });
-      return;
-    }
-
-    const delivery = await sendPasswordResetEmail({
-      to: row.email,
-      fullName: row.full_name,
-      resetUrl,
-    });
-
-    if (!delivery.delivered) {
-      console.error("Password reset email delivery failed:", delivery.error);
-      res.status(502).json({
+      res.status(404).json({
         success: false,
-        message: "Unable to send password reset email right now. Please try again shortly.",
+        message: "No account found with this email address.",
       });
       return;
     }
 
     res.status(200).json({
       success: true,
-      message:
-        "If an account exists for that email address, a password reset link has been sent.",
+      message: "Account verified. Enter your new password below.",
+      data: {
+        resetToken: rawToken,
+        email: row.email,
+        fullName: row.full_name,
+      },
     });
   } catch (error) {
     console.error("Forgot password error:", error);
@@ -155,7 +99,7 @@ export async function resetPassword(req: Request, res: Response): Promise<void> 
     if (!result.rows[0]) {
       res.status(400).json({
         success: false,
-        message: "This password reset link is invalid or has expired. Please request a new one.",
+        message: "This password reset session is invalid or has expired. Please try again.",
       });
       return;
     }
