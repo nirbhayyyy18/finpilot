@@ -1,0 +1,21 @@
+name: Keep Render Warm (Active Hours)
+
+on:
+  schedule:
+    # Runs every 12 minutes from 04:00 to 14:59 UTC (09:30 AM - 08:29 PM IST).
+    # 11 hours/day across 2 free Render services = ~682 hrs/month,
+    # staying safely inside Render's 750 free workspace hours/month limit.
+    - cron: "*/12 4-14 * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wake and keep FinPilot API & Web warm
+        run: |
+          echo "Pinging FinPilot API..."
+          curl -fsS --max-time 60 --retry 2 "https://finpilot-api-1v3k.onrender.com/health" || echo "API warming up"
+          echo ""
+          echo "Pinging FinPilot Web..."
+          curl -fsS -o /dev/null -w "Web HTTP %{http_code}\n" --max-time 60 --retry 2 "https://finpilot-web-o29o.onrender.com/" || echo "Web warming up"

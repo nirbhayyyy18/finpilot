@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Compass, Eye, EyeOff, Sparkles } from "lucide-react";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, warmBackend } from "@/lib/api";
 import { setAuthSession, type AuthUser } from "@/lib/auth";
 import { Button, Card } from "@/components/ui/primitives";
 
@@ -15,6 +15,10 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    warmBackend();
+  }, []);
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -21,7 +21,7 @@ import {
   TrendingUp,
   Upload,
 } from "lucide-react";
-import { apiFetch, refreshAccessToken } from "@/lib/api";
+import { apiFetch, refreshAccessToken, warmBackend } from "@/lib/api";
 import { getAccessToken, setAuthSession, type AuthUser } from "@/lib/auth";
 import { Button, Card } from "@/components/ui/primitives";
 import { useUiStore } from "@/stores/ui-store";
@@ -55,6 +55,7 @@ export default function LandingPage() {
   const [checkingNativeSession, setCheckingNativeSession] = useState(true);
 
   useEffect(() => {
+    warmBackend();
     const appMode = IS_MOBILE_BUILD || isNativeCapacitor() || isStandalonePwa();
     setIsNativeApp(appMode);
     if (!appMode) {

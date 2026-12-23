@@ -6,6 +6,26 @@ export const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:5000"
 ).replace(/\/$/, "");
 
+let lastWarmAt = 0;
+
+/**
+ * Fires a lightweight non-blocking /health ping so Render free instances
+ * start spinning up while the user reads the landing/login screen.
+ */
+export function warmBackend(): void {
+  if (typeof window === "undefined") return;
+  const now = Date.now();
+  if (now - lastWarmAt < 120_000) return;
+  lastWarmAt = now;
+  void fetch(`${API_BASE_URL}/health`, {
+    method: "GET",
+    cache: "no-store",
+    credentials: "omit",
+  }).catch(() => {
+    // Best-effort warmup only
+  });
+}
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
@@ -88,12 +108,34 @@ export async function apiFetch<T = unknown>(
     token = await refreshAccessToken();
   }
 
-  let response = await execute(token);
+  const executeWithColdStartRetry = async (authToken: string | null): Promise<Response> => {
+    const delays = [2000, 4000];
+    for (let attempt = 0; attempt <= delays.length; attempt += 1) {
+      try {
+        const res = await execute(authToken);
+        if (
+          (res.status === 502 || res.status === 503 || res.status === 504) &&
+          attempt < delays.length &&
+          !options.signal?.aborted
+        ) {
+          await new Promise((r) => setTimeout(r, delays[attempt]));
+          continue;
+        }
+        return res;
+      } catch (err) {
+        if (attempt >= delays.length || options.signal?.aborted) throw err;
+        await new Promise((r) => setTimeout(r, delays[attempt]));
+      }
+    }
+    return execute(authToken);
+  };
+
+  let response = await executeWithColdStartRetry(token);
 
   if (response.status === 401 && !options.skipAuth) {
     const refreshed = await refreshAccessToken();
     if (refreshed) {
-      response = await execute(refreshed);
+      response = await executeWithColdStartRetry(refreshed);
     }
   }
 
